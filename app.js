@@ -77,6 +77,7 @@ const PAGE_TITLES = {
   cashflow: 'Cash Flow',
   pl: 'P&L Hisobot',
   balans: 'Balans',
+  moliyalash: 'Qarz va kapital',
   soliqlar: 'Soliqlar',
   hisobotlar: 'Hisobot muddatlari',
   kategoriyalar: 'Kategoriyalar',
@@ -416,7 +417,7 @@ const mapCont = r => ({
   phone: r.phone || '', email: r.email || '', status: r.status || 'Faol'
 });
 const mapAsset = r => ({
-  id: r.id, firmId: r.firm_id, name: r.name,
+  id: r.id, firmId: r.firm_id, name: r.name, accountId: r.account_id || '',
   purchaseValue: Number(r.purchase_value) || 0, purchaseDate: r.purchase_date,
   usefulLifeMonths: Number(r.useful_life_months) || 1,
   disposalDate: r.disposal_date || '', disposalAmount: Number(r.disposal_amount) || 0
@@ -443,8 +444,9 @@ async function loadState() {
     sb.from('budgets').select('*'),
     sb.from('reports').select('*')
   ]);
+  const moneyR = await Promise.all(MONEY_TABLES.map(t => sb.from(t).select('*')));
 
-  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR].find(r => r.error);
+  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, ...moneyR].find(r => r.error);
   if (firstErr) throw new Error(firstErr.error.message);
 
   state = {
@@ -457,7 +459,8 @@ async function loadState() {
     contragents: (contR.data || []).map(mapCont),
     assets: (faR.data || []).map(mapAsset),
     budgets: (budR.data || []).map(mapBudget),
-    reports: (repR.data || []).map(mapReport)
+    reports: (repR.data || []).map(mapReport),
+    money: Object.fromEntries(MONEY_TABLES.map((t, i) => [t, moneyR[i].data || []]))
   };
 
   if (!state.firms.some(f => f.id === activeFirmId)) {
@@ -750,8 +753,8 @@ function accountBalance(accId, asOf) {
   const limit = asOf || '9999-12-31';
   let bal = acc.openingBalanceDate <= limit ? acc.openingBalance : 0;
 
-  firmPayments().forEach(p => {
-    if (p.accountId === accId && p.paymentDate <= limit) bal += paymentSigned(p);
+  cashItems().forEach(x => {
+    if (x.accountId === accId && x.date <= limit) bal += x.amount;
   });
   firmTransfers().forEach(t => {
     if (t.fromAccountId === accId && t.sentDate <= limit) bal -= t.amount;
@@ -870,7 +873,7 @@ async function saveAccount(editId, btn) {
 }
 
 async function deleteAccount(id) {
-  const used = firmPayments().some(p => p.accountId === id) ||
+  const used = cashItems().some(x => x.accountId === id) ||
                firmTransfers().some(t => t.fromAccountId === id || t.toAccountId === id);
   if (used) { toast('Bu hisobda to\'lovlar bor — o\'chirib bo\'lmaydi. Nofaol qiling.', 'warning', 5000); return; }
   if (!(await confirmDialog('Ushbu hisobni o\'chirasizmi?'))) return;
@@ -1236,12 +1239,13 @@ function renderKassa() {
   });
   list.sort((a, b) => (b.paymentDate || '').localeCompare(a.paymentDate || ''));
 
-  const all = firmPayments();
-  const totalIn = all.reduce((s, p) => s + Math.max(paymentSigned(p), 0), 0);
-  const totalOut = all.reduce((s, p) => s + Math.max(-paymentSigned(p), 0), 0);
+  // Kartalar barcha pul harakatini hisoblaydi (qarz, kapital ham); pastdagi ro'yxat faqat operatsiya to'lovlari
+  const all = cashItems();
+  const totalIn = all.reduce((s, x) => s + Math.max(x.amount, 0), 0);
+  const totalOut = all.reduce((s, x) => s + Math.max(-x.amount, 0), 0);
   const monthNow = currentMonth();
-  const monthIn = all.filter(p => monthOf(p.paymentDate) === monthNow)
-    .reduce((s, p) => s + Math.max(paymentSigned(p), 0), 0);
+  const monthIn = all.filter(x => monthOf(x.date) === monthNow)
+    .reduce((s, x) => s + Math.max(x.amount, 0), 0);
 
   document.getElementById('kassaCards').innerHTML = `
     <div class="stat-card accent"><div class="stat-icon accent">💰</div>
@@ -1399,34 +1403,6 @@ function plPeriodLabel(from, to) {
   return 'Barcha davr';
 }
 
-function monthsElapsed(fromDate, toDate) {
-  if (!fromDate || !toDate) return 0;
-  const [fy, fm] = String(fromDate).slice(0, 7).split('-').map(Number);
-  const [ty, tm] = String(toDate).slice(0, 7).split('-').map(Number);
-  return (ty - fy) * 12 + (tm - fm);
-}
-
-function depreciationForRange(from, to) {
-  const assets = state.assets.filter(a => a.firmId === activeFirmId);
-  if (!assets.length) return 0;
-  if (!from || !to) {
-    return assets.reduce((s, a) => {
-      const monthly = a.purchaseValue / a.usefulLifeMonths;
-      const elapsed = monthsElapsed(a.purchaseDate, today());
-      return s + monthly * Math.min(a.usefulLifeMonths, Math.max(0, elapsed));
-    }, 0);
-  }
-  const months = monthsBetween(from, to);
-  return assets.reduce((s, a) => {
-    const monthly = a.purchaseValue / a.usefulLifeMonths;
-    const active = months.filter(m => {
-      const elapsed = monthsElapsed(a.purchaseDate, m + '-01');
-      return elapsed >= 0 && elapsed < a.usefulLifeMonths;
-    }).length;
-    return s + monthly * active;
-  }, 0);
-}
-
 function computePL(from, to) {
   let ops = firmOperations();
   if (from) ops = ops.filter(o => monthOf(o.accrualDate) >= from);
@@ -1447,26 +1423,35 @@ function computePL(from, to) {
       (c.pnlSection === 'revenue' ? signed : o.amount);
   });
 
+  const extra = plExtras(from, to);
+  if (extra.interest) {
+    bySection.interest += extra.interest;
+    lines.interest = lines.interest || {};
+    lines.interest['Kredit foizi (to\'lov)'] = (lines.interest['Kredit foizi (to\'lov)'] || 0) + extra.interest;
+  }
+
   const revenue = bySection.revenue;
   const cogs = bySection.cogs;
   const grossProfit = revenue - cogs;
   const opex = bySection.opex;
   const ebitda = grossProfit - opex;
-  const depreciation = depreciationForRange(from, to);
-  const ebit = ebitda - depreciation;
+  const depreciation = extra.depreciation;
+  const disposal = extra.disposal;
+  const ebit = ebitda - depreciation + disposal;
   const interest = bySection.interest;
   const ebt = ebit - interest;
   const tax = bySection.tax;
   const netProfit = ebt - tax;
 
-  return { ops, lines, revenue, cogs, grossProfit, opex, ebitda, depreciation, ebit, interest, ebt, tax, netProfit };
+  const empty = !ops.length && !extra.depreciation && !extra.disposal && !extra.interest;
+  return { ops, empty, disposal, lines, revenue, cogs, grossProfit, opex, ebitda, depreciation, ebit, interest, ebt, tax, netProfit };
 }
 
 function renderPL() {
   const { from, to } = plRange();
   const p = computePL(from, to);
 
-  if (!p.ops.length) {
+  if (p.empty) {
     document.getElementById('plCards').innerHTML = '';
     document.getElementById('plWrap').innerHTML = emptyState('📑', 'Ma\'lumot yo\'q',
       'Tanlangan davr uchun operatsiya topilmadi');
@@ -1531,6 +1516,7 @@ function renderPL() {
         <tr><td style="padding-left:28px">Asosiy vositalar amortizatsiyasi</td>
           <td style="text-align:right" class="amount-negative">−${fmt(p.depreciation)}</td>
           <td style="text-align:right;color:var(--text-muted)">${pct(p.depreciation)}</td></tr>
+        ${p.disposal ? `<tr><td style="padding-left:28px">Asosiy vosita sotuvi natijasi</td><td style="text-align:right">${fmtSign(p.disposal)}</td><td></td></tr>` : ''}
         ${totalRow('EBIT (operativ foyda)', p.ebit, true)}
 
         ${sectionRow('Foiz xarajatlari')}
@@ -1550,7 +1536,7 @@ function renderPL() {
 function exportPLCSV() {
   const { from, to } = plRange();
   const p = computePL(from, to);
-  if (!p.ops.length) { toast('Eksport uchun ma\'lumot yo\'q', 'warning'); return; }
+  if (p.empty) { toast('Eksport uchun ma\'lumot yo\'q', 'warning'); return; }
   const rows = [['P&L Hisobot'], ['Davr', plPeriodLabel(from, to)], [], ['Ko\'rsatkich', 'Summa (so\'m)']];
   const push = (label, val) => rows.push([label, Math.round(val)]);
   const section = (label, key, sign) => {
@@ -1561,7 +1547,7 @@ function exportPLCSV() {
   section('Daromadlar', 'revenue', 1); push('Jami daromad', p.revenue);
   section('Tannarx', 'cogs', -1); push('Yalpi foyda', p.grossProfit);
   section('Operatsion xarajatlar', 'opex', -1); push('EBITDA', p.ebitda);
-  push('Amortizatsiya', -p.depreciation); push('EBIT', p.ebit);
+  push('Amortizatsiya', -p.depreciation); push('Asosiy vosita sotuvi natijasi', p.disposal); push('EBIT', p.ebit);
   section('Foiz xarajatlari', 'interest', -1); push('EBT', p.ebt);
   section('Soliqlar', 'tax', -1); push('SOF FOYDA / ZARAR', p.netProfit);
   downloadCSV(rows, `pl_hisobot_${today()}.csv`);
@@ -1571,7 +1557,7 @@ function exportPLCSV() {
 function printPL() {
   const { from, to } = plRange();
   const p = computePL(from, to);
-  if (!p.ops.length) { toast('Chop etish uchun ma\'lumot yo\'q', 'warning'); return; }
+  if (p.empty) { toast('Chop etish uchun ma\'lumot yo\'q', 'warning'); return; }
   const firm = state.firms.find(f => f.id === activeFirmId) || {};
   const money = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('ru-RU') + ' so\'m';
   const row = (label, val, strong, indent) => `<tr${strong ? ' style="font-weight:700;background:#F5F6F8"' : ''}>
@@ -1626,27 +1612,34 @@ function resetCashflowRange() {
 }
 
 function computeCashflow(from, to) {
-  let pays = firmPayments();
-  if (from) pays = pays.filter(p => monthOf(p.paymentDate) >= from);
-  if (to) pays = pays.filter(p => monthOf(p.paymentDate) <= to);
+  let pays = cashItems();
+  if (from) pays = pays.filter(p => monthOf(p.date) >= from);
+  if (to) pays = pays.filter(p => monthOf(p.date) <= to);
 
   const months = {};
   const byActivity = { operating: 0, investing: 0, financing: 0 };
   const byCategory = {};
 
   pays.forEach(p => {
-    const cat = paymentCategory(p);
-    if (!cat) return;
-    const m = monthOf(p.paymentDate);
-    const signed = paymentSigned(p);
+    const m = monthOf(p.date);
     if (!months[m]) months[m] = { operating: 0, investing: 0, financing: 0, in: 0, out: 0 };
-    months[m][cat.cfActivity] += signed;
-    if (signed > 0) months[m].in += signed; else months[m].out += -signed;
-    byActivity[cat.cfActivity] += signed;
-    byCategory[cat.name] = (byCategory[cat.name] || 0) + signed;
+    months[m][p.cfActivity] += p.amount;
+    if (p.amount > 0) months[m].in += p.amount; else months[m].out += -p.amount;
+    byActivity[p.cfActivity] += p.amount;
+    byCategory[p.category] = (byCategory[p.category] || 0) + p.amount;
   });
 
-  return { pays, months, sorted: Object.keys(months).sort(), byActivity, byCategory };
+  // Davr boshi va oxiri: boshi + sof oqim + davrda kiritilgan boshlang'ich qoldiq = oxiri
+  const net = byActivity.operating + byActivity.investing + byActivity.financing;
+  const end = to ? monthEnd(to) : '';
+  const start = from ? dayBefore(from + '-01') : '';
+  const openingSum = firmAccounts(true)
+    .filter(a => (!start || a.openingBalanceDate > start) && (!end || a.openingBalanceDate <= end))
+    .reduce((s, a) => s + a.openingBalance, 0);
+  const startBalance = start ? totalCash(start) : 0;
+  const endBalance = totalCash(end);
+
+  return { pays, months, sorted: Object.keys(months).sort(), byActivity, byCategory, net, startBalance, openingSum, endBalance };
 }
 
 function renderCashflow() {
@@ -1714,6 +1707,9 @@ function renderCashflow() {
         <tr style="border-top:2px solid var(--border);background:var(--bg-3)">
           <td><strong>JAMI SOF PUL OQIMI</strong></td>
           <td style="text-align:right"><strong>${fmtSign(net)}</strong></td></tr>
+        <tr><td>Davr boshidagi qoldiq</td><td style="text-align:right">${fmtSign(cf.startBalance)}</td></tr>
+        ${cf.openingSum ? `<tr><td>Kiritilgan boshlang'ich qoldiq</td><td style="text-align:right">${fmtSign(cf.openingSum)}</td></tr>` : ''}
+        <tr><td><strong>DAVR OXIRIDAGI QOLDIQ</strong></td><td style="text-align:right"><strong>${fmtSign(cf.endBalance)}</strong></td></tr>
       </tbody></table></div>
 
     <div class="table-wrap"><table>
@@ -1763,6 +1759,10 @@ function exportCashflowCSV() {
     const n = cf.months[m].in - cf.months[m].out; cum += n;
     rows.push([monthLabel(m), Math.round(cf.months[m].in), Math.round(cf.months[m].out), Math.round(n), Math.round(cum)]);
   });
+  rows.push([]);
+  rows.push(['Davr boshidagi qoldiq', Math.round(cf.startBalance)]);
+  rows.push(['Kiritilgan boshlang\'ich qoldiq', Math.round(cf.openingSum)]);
+  rows.push(['Davr oxiridagi qoldiq', Math.round(cf.endBalance)]);
   rows.push([]);
   rows.push(['Faoliyat turi', 'Sof oqim']);
   CF_ACTIVITIES.forEach(a => rows.push([a.label, Math.round(cf.byActivity[a.key])]));
@@ -1820,6 +1820,7 @@ async function renderBalans() {
           ${line('Yo\'ldagi pul', b.assets.in_transit, true)}
           ${line('Debitorlik qarzi', b.assets.receivables, true)}
           ${line('Berilgan qarzlar', b.assets.loan_receivable, true)}
+          ${line('Berilgan avanslar', b.assets.advances_paid || 0, true)}
           ${line('Asosiy vositalar (net)', b.assets.fixed_assets_net, true)}
           ${total('JAMI AKTIVLAR', b.assets.total)}
         </tbody></table></div>
@@ -1831,8 +1832,11 @@ async function renderBalans() {
           ${line('To\'lanmagan soliqlar', b.liabilities.tax_payable, true)}
           ${line('Olingan qarzlar', b.liabilities.loan_payable, true)}
           ${line('Kredit qoldig\'i', b.liabilities.credit_payable, true)}
+          ${line('Olingan avanslar', b.liabilities.advances_received || 0, true)}
           ${total('Jami majburiyatlar', b.liabilities.total)}
+          ${line('Boshlang\'ich qoldiq', b.equity.opening_balance || 0, true)}
           ${line('Ustav kapitali', b.equity.paid_in_capital, true)}
+          ${line('Investitsiyalar', b.equity.investments || 0, true)}
           ${line('Taqsimlanmagan foyda', b.equity.retained_earnings, true)}
           ${total('Jami kapital', b.equity.total)}
           ${total('JAMI MAJBURIYAT + KAPITAL', b.liabilities.total + b.equity.total)}
@@ -2528,11 +2532,12 @@ function getLastNMonths(n) {
 
 function renderDashboard() {
   const pays = firmPayments();
+  const items = cashItems();
   const monthNow = currentMonth();
-  const monthIn = pays.filter(p => monthOf(p.paymentDate) === monthNow)
-    .reduce((s, p) => s + Math.max(paymentSigned(p), 0), 0);
-  const monthOut = pays.filter(p => monthOf(p.paymentDate) === monthNow)
-    .reduce((s, p) => s + Math.max(-paymentSigned(p), 0), 0);
+  const inOf = m => items.filter(x => monthOf(x.date) === m).reduce((s, x) => s + Math.max(x.amount, 0), 0);
+  const outOf = m => items.filter(x => monthOf(x.date) === m).reduce((s, x) => s + Math.max(-x.amount, 0), 0);
+  const monthIn = inOf(monthNow);
+  const monthOut = outOf(monthNow);
 
   const open = firmOperations().filter(o => o.status !== 'paid');
   const debitor = open.filter(o => (catById(o.categoryId) || {}).type === 'revenue')
@@ -2540,8 +2545,8 @@ function renderDashboard() {
 
   // Sparkline uchun so'nggi 6 oy trendi
   const m6 = getLastNMonths(6);
-  const incArr = m6.map(m => pays.filter(p => monthOf(p.paymentDate) === m).reduce((s, p) => s + Math.max(paymentSigned(p), 0), 0));
-  const expArr = m6.map(m => pays.filter(p => monthOf(p.paymentDate) === m).reduce((s, p) => s + Math.max(-paymentSigned(p), 0), 0));
+  const incArr = m6.map(inOf);
+  const expArr = m6.map(outOf);
   let cum = 0; const balArr = m6.map((_, i) => (cum += incArr[i] - expArr[i]));
 
   document.getElementById('dashboardCards').innerHTML = `
@@ -2581,11 +2586,11 @@ function renderDashboard() {
 function updateChart() {
   const n = parseInt(document.getElementById('chartMonthFilter')?.value || '6');
   const months = getLastNMonths(n);
-  const pays = firmPayments();
-  const inData = months.map(m => pays.filter(p => monthOf(p.paymentDate) === m)
-    .reduce((s, p) => s + Math.max(paymentSigned(p), 0), 0) / 1e6);
-  const outData = months.map(m => pays.filter(p => monthOf(p.paymentDate) === m)
-    .reduce((s, p) => s + Math.max(-paymentSigned(p), 0), 0) / 1e6);
+  const items = cashItems();
+  const inData = months.map(m => items.filter(x => monthOf(x.date) === m)
+    .reduce((s, x) => s + Math.max(x.amount, 0), 0) / 1e6);
+  const outData = months.map(m => items.filter(x => monthOf(x.date) === m)
+    .reduce((s, x) => s + Math.max(-x.amount, 0), 0) / 1e6);
 
   const ctx = document.getElementById('cashflowChart');
   if (!ctx) return;
@@ -2734,6 +2739,7 @@ function renderAll() {
     case 'cashflow': renderCashflow(); break;
     case 'pl': renderPL(); break;
     case 'balans': renderBalans(); break;
+    case 'moliyalash': renderMoliyalash(); break;
     case 'soliqlar': renderSoliqlar(); break;
     case 'hisobotlar': renderReports(); ensureUpcomingReports(); break;
     case 'kategoriyalar': renderKategoriyalar(); break;
