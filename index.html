@@ -380,10 +380,12 @@
             <div class="range-field"><label>Davr:</label><input type="month" id="cfMonthFrom" onchange="renderCashflow()"></div>
             <span class="range-sep">—</span>
             <div class="range-field"><input type="month" id="cfMonthTo" onchange="renderCashflow()"></div>
+            <div class="range-field"><label>Taqqoslash:</label><select id="cfCompare" onchange="renderCashflow()"><option value="year">O'tgan yilning shu davri</option><option value="prev">Oldingi davr</option></select></div>
           </div>
           <div class="toolbar-right">
             <button class="btn btn-secondary" onclick="resetCashflowRange()">Barcha davr</button>
             <button class="btn btn-secondary" onclick="exportCashflowCSV()">CSV</button>
+            <button class="btn btn-secondary" onclick="printCashflow()">Chop etish / PDF</button>
           </div>
         </div>
         <div class="source-hint">💵 Manba: <b>Kassa</b> — haqiqatda kelib-ketgan pul (to'lovlar, qarz, kredit, kapital, asosiy vosita). Muddati kelmagan operatsiyalar bu yerga tushmaydi.</div>
@@ -403,11 +405,12 @@
             <div class="range-field"><label>Davr:</label><input type="month" id="plMonthFrom" onchange="renderPL()"></div>
             <span class="range-sep">—</span>
             <div class="range-field"><input type="month" id="plMonthTo" onchange="renderPL()"></div>
+            <div class="range-field"><label>Taqqoslash:</label><select id="plCompare" onchange="renderPL()"><option value="year">O'tgan yilning shu davri</option><option value="prev">Oldingi davr</option></select></div>
           </div>
           <div class="toolbar-right">
             <button class="btn btn-secondary" onclick="resetPLRange()">Barcha davr</button>
             <button class="btn btn-secondary" onclick="exportPLCSV()">CSV</button>
-            <button class="btn btn-secondary" onclick="printPL()">Chop</button>
+            <button class="btn btn-secondary" onclick="printPL()">Chop etish / PDF</button>
           </div>
         </div>
         <div class="source-hint">📄 Manba: <b>Operatsiyalar</b> — hisoblangan (accrual) daromad/xarajat. To'langan-to'lanmaganidan qat'i nazar hisobga olinadi.</div>
@@ -543,7 +546,8 @@
 <script src="tarix.js?v=20"></script>
 <script src="balans_batafsil.js?v=21"></script>
 <script src="balans.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="hisobotlar.js?v=23"></script>
+<script src="app.js?v=23"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
