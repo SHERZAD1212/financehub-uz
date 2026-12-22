@@ -79,18 +79,67 @@ function balanceTable(b, p, asOf, compare) {
     <tbody>${body}</tbody></table>`;
 }
 
+// Koeffitsiyentlar: oddiy tilda nom va baho
 function balanceRatios(b) {
   const current = balanceSum(b, BALANCE_LAYOUT[0].groups[0]);
   const shortDebt = balanceSum(b, BALANCE_LAYOUT[2].groups[1]);
   const assets = balanceValue(b, 'assets', 'total');
-  const card = (label, value, hint) => `<div class="fs-ratio"><div class="fs-ratio-label">${label}</div>
-    <div class="fs-ratio-value">${value}</div><div class="fs-ratio-hint">${hint}</div></div>`;
-  return `<div class="fs-ratios">
-    ${card('Joriy likvidlik', shortDebt > 0 ? (current / shortDebt).toFixed(2) : '—', 'Aylanma aktiv ÷ qisqa muddatli qarz')}
-    ${card('Sof aylanma kapital', fmt(current - shortDebt), 'Aylanma aktiv − qisqa muddatli qarz')}
-    ${card('Qarz ulushi', assets > 0 ? (balanceValue(b, 'liabilities', 'total') / assets * 100).toFixed(1) + '%' : '—', 'Majburiyat ÷ jami aktiv')}
-    ${card('O\'z kapitali ulushi', assets > 0 ? (balanceValue(b, 'equity', 'total') / assets * 100).toFixed(1) + '%' : '—', 'Kapital ÷ jami aktiv')}
+  const liquidity = shortDebt > 0 ? current / shortDebt : null;
+  const debtShare = assets > 0 ? balanceValue(b, 'liabilities', 'total') / assets * 100 : null;
+  const chip = (level, label, value, text) => `<div class="bl-chip ${level}"><span>${label}</span><strong>${value}</strong><em>${text}</em></div>`;
+  return `<div class="bl-chips">
+    ${liquidity === null ? chip('good', 'Qarzni to\'lay olish', '—', 'Qisqa muddatli qarz yo\'q')
+      : chip(liquidity >= 1.5 ? 'good' : liquidity >= 1 ? 'mid' : 'bad', 'Qarzni to\'lay olish', liquidity.toFixed(1) + '×',
+        liquidity >= 1 ? 'Aylanma aktiv qarzdan ko\'p' : 'Aylanma aktiv qarzga yetmaydi')}
+    ${chip(current - shortDebt >= 0 ? 'good' : 'bad', 'Erkin aylanma mablag\'', fmt(current - shortDebt), 'Qisqa qarzlar ayirilgandan keyin')}
+    ${debtShare === null ? '' : chip(debtShare <= 50 ? 'good' : debtShare <= 75 ? 'mid' : 'bad', 'Aktivdagi qarz ulushi', debtShare.toFixed(0) + '%',
+      debtShare <= 50 ? 'Asosan o\'z mablag\'ingiz' : 'Asosan qarz hisobiga')}
   </div>`;
+}
+
+// O'zgarish belgisi. Majburiyatda o'sish yomon, shuning uchun rang teskari.
+function balanceDelta(cur, prev, inverse) {
+  const diff = Math.round(cur - prev);
+  if (!diff) return '<span class="bl-delta">o\'zgarmadi</span>';
+  const good = inverse ? diff < 0 : diff > 0;
+  return `<span class="bl-delta ${good ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff))}</span>`;
+}
+
+function balanceHero(cls, label, b, p, key, inverse) {
+  const value = balanceValue(b, key, 'total');
+  return `<div class="bl-hero ${cls}"><span>${label}</span><strong>${value < 0 ? '−' : ''}${Math.abs(Math.round(value)).toLocaleString('ru-RU')}</strong>
+    <em>so'm</em>${balanceDelta(value, balanceValue(p, key, 'total'), inverse)}</div>`;
+}
+
+// Bitta bo'lim: har qatorda summa va bo'lim ichidagi ulushini ko'rsatuvchi chiziq
+function balancePanel(section, cls, b, p, asOf, inverse) {
+  const lines = section.groups.flatMap(g => g.lines)
+    .filter(([, s, k]) => Math.round(balanceValue(b, s, k)) || Math.round(balanceValue(p, s, k)));
+  const max = Math.max(1, ...lines.map(([, s, k]) => Math.abs(balanceValue(b, s, k))));
+  return `<div class="bl-panel ${cls}">
+    <h3>${section.title.charAt(0) + section.title.slice(1).toLowerCase()}</h3>
+    ${lines.map(([label, s, k, debt]) => {
+      const v = balanceValue(b, s, k);
+      const attrs = debt ? ` class="bl-row click" role="button" tabindex="0" onclick="openDebtModal('${debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : ' class="bl-row"';
+      return `<div${attrs}>
+        <div class="bl-line"><span>${label}${debt ? ' <i>kimlar ›</i>' : ''}</span><strong class="${v < 0 ? 'fs-neg' : ''}">${fmt(v)}</strong></div>
+        <div class="bl-bar"><b class="${v < 0 ? 'neg' : ''}" style="width:${(Math.abs(v) / max * 100).toFixed(1)}%"></b></div>
+        ${balanceDelta(v, balanceValue(p, s, k), inverse)}
+      </div>`;
+    }).join('') || '<div class="db-empty">Hozircha yozuv yo\'q</div>'}
+  </div>`;
+}
+
+function balanceEmpty(asOf) {
+  return `<div class="bl-empty">
+    <div class="bl-empty-icon">⚖️</div>
+    <h3>${formatDate(asOf)} holatiga balans bo'sh</h3>
+    <p>Bu firmada hali pul, qarz yoki mulk yozilmagan. Quyidagilardan birini kiriting, balans o'zi to'ladi.</p>
+    <div class="bl-empty-actions">
+      <button class="btn btn-primary buxgalter-only" onclick="showView('hisoblar')">1. Boshlang'ich qoldiq kiritish</button>
+      <button class="btn btn-secondary buxgalter-only" onclick="openQuickEntryModal()">2. Kirim yoki chiqim yozish</button>
+      <button class="btn btn-secondary" onclick="showView('moliyalash')">3. Kapital va qarzlar</button>
+    </div></div>`;
 }
 
 async function renderBalans() {
@@ -108,30 +157,43 @@ async function renderBalans() {
   if (error) { wrap.innerHTML = emptyState('⚠️', 'Balansni hisoblab bo\'lmadi', error.message); return; }
 
   const b = cur.data, p = prev.data;
+  const filled = x => BALANCE_LAYOUT.some(sec => sec.groups.some(g => g.lines.some(([, s, k]) => Math.round(balanceValue(x, s, k)))));
+  if (!filled(b) && !filled(p)) { wrap.innerHTML = balanceEmpty(asOf); return; }
+
   const firm = state.firms.find(f => f.id === activeFirmId);
   const check = Number(b.balance_check) || 0;
   const ok = Math.abs(check) < 1;
-  const cashWarning = balanceValue(b, 'assets', 'cash') < 0
-    ? `<div class="fs-note warn">⚠️ Pul qoldig'i manfiy: ${fmt(balanceValue(b, 'assets', 'cash'))}. Hisoblarning boshlang'ich qoldig'i kiritilmagan yoki to'lov noto'g'ri yozilgan bo'lishi mumkin.</div>` : '';
+  const cash = balanceValue(b, 'assets', 'cash');
+  const [assets, equity, liabilities] = BALANCE_LAYOUT;
 
   wrap.innerHTML = `
-    ${cashWarning}
+    ${cash < 0 ? `<div class="fs-note warn">⚠️ Pul qoldig'i manfiy: ${fmt(cash)}. Hisoblarning boshlang'ich qoldig'i kiritilmagan yoki to'lov noto'g'ri yozilgan bo'lishi mumkin.</div>` : ''}
+    <div class="bl-heroes">
+      ${balanceHero('a', 'Bizda bor (aktivlar)', b, p, 'assets')}
+      <div class="bl-sign">=</div>
+      ${balanceHero('l', 'Qarzimiz (majburiyatlar)', b, p, 'liabilities', true)}
+      <div class="bl-sign">+</div>
+      ${balanceHero('e', 'O\'zimizniki (kapital)', b, p, 'equity')}
+    </div>
+    <div class="bl-status ${ok ? 'ok' : 'bad'}">${ok ? '✓ Balans teng' : '⚠️ Balans yopilmadi. Farq: ' + fmt(check)} · ${formatDate(asOf)} holatiga, taqqoslash: ${formatDate(compare)}</div>
     ${balanceRatios(b)}
-    <div class="fs-sheet">
+    <div class="bl-panels">
+      ${balancePanel(assets, 'a', b, p, asOf)}
+      <div class="bl-stack">${balancePanel(liabilities, 'l', b, p, asOf, true)}${balancePanel(equity, 'e', b, p, asOf)}</div>
+    </div>
+    <div class="bl-print"><div class="fs-sheet">
       <div class="fs-head">
         <div class="fs-firm">${escHtml(firm ? firm.name : '')}</div>
         <div class="fs-title">Moliyaviy holat to'g'risida hisobot (balans)</div>
         <div class="fs-sub">${formatDate(asOf)} holatiga · so'mda · qavs ichidagi raqam manfiy</div>
       </div>
       ${balanceTable(b, p, asOf, compare)}
-      <div class="fs-check ${ok ? 'ok' : 'bad'}">${ok ? '✓ Aktivlar = Kapital + Majburiyatlar'
-        : '⚠️ Balans yopilmadi. Farq: ' + fmt(check)}</div>
-    </div>`;
+    </div></div>`;
 }
 
 function printBalans() {
   const sheet = document.querySelector('#balansWrap .fs-sheet');
-  if (!sheet) return;
+  if (!sheet) { toast('Chop etish uchun ma\'lumot yo\'q', 'warning'); return; }
   document.getElementById('printArea').innerHTML = sheet.outerHTML;
   window.print();
 }
