@@ -99,21 +99,6 @@ function balanceDelta(cur, prev, inverse) {
   return `<span class="bl-delta ${good ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff).toLocaleString('ru-RU')}</span>`;
 }
 
-// Modda ichidagi tafsilot: pul — hisoblar bo'yicha, qarz — kontragentlar bo'yicha
-function balanceDetail(key, total, asOf) {
-  let rows = [];
-  if (key === 'cash') rows = firmAccounts(true).map(a => [a.name, accountBalance(a.id, asOf)]);
-  else if (key === 'receivables' || key === 'payables') rows = debtBreakdown(key, asOf).map(g => [g.name, g.total]);
-  else return '';
-  rows = rows.filter(([, v]) => Math.round(v));
-  const rest = Math.round(total - rows.reduce((sum, [, v]) => sum + v, 0));
-  if (rest && rows.length) rows.push(['Boshqa yozuvlar', rest]);
-  const line = ([name, v]) => `<div class="bx-sub"><span>${escHtml(name)}</span><span class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</span></div>`;
-  const more = rows.slice(6);
-  return rows.slice(0, 6).map(line).join('') +
-    (more.length ? `<details class="bx-more"><summary>Yana ${more.length} ta</summary>${more.map(line).join('')}</details>` : '');
-}
-
 // Aktivlar to'liq ko'rsatiladi (nol bo'lsa ham), qarzlarda faqat bor moddalar
 function balanceSection(b, p, section, asOf) {
   const inverse = section === 'liabilities';
@@ -125,9 +110,58 @@ function balanceSection(b, p, section, asOf) {
       <div class="bx-line"><span>${PLAIN_NAMES[k]}</span><strong class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</strong></div>
       <div class="bx-meta">${balanceDelta(v, balanceValue(p, s, k), inverse)}
         ${debt && Math.round(v) ? `<button class="bx-link" onclick="openDebtModal('${debt}', '${asOf}')">Hujjatlarini ko'rish ›</button>` : ''}</div>
-      ${balanceDetail(k, v, asOf)}
     </div>`;
   }).join('') || '<div class="bx-item zero"><div class="bx-line"><span>Qarzimiz yo\'q</span><strong>0 so\'m</strong></div></div>';
+}
+
+// Aktivlar jadvali: oldingi sana, hozir, o'zgarish, ulush; ichida hisoblar va mijozlar
+function assetRows(key, asOf, compare) {
+  if (key === 'cash') return firmAccounts(true).map(a => ({ name: a.name, cur: accountBalance(a.id, asOf), prev: accountBalance(a.id, compare) }))
+    .filter(r => Math.round(r.cur) || Math.round(r.prev));
+  if (key !== 'receivables') return [];
+  const prev = {};
+  debtBreakdown(key, compare).forEach(g => { prev[g.name] = g.total; });
+  const rows = debtBreakdown(key, asOf).map(g => ({ name: g.name, cur: g.total, prev: prev[g.name] || 0, items: g.items }));
+  // oldingi sanada qarzi bor, hozir to'lab bo'lganlar ham ko'rinsin
+  Object.keys(prev).filter(n => !rows.some(r => r.name === n)).forEach(n => rows.push({ name: n, cur: 0, prev: prev[n], items: [] }));
+  return rows;
+}
+
+function assetCells(name, cur, prev, total) {
+  const money = v => `${v < 0 ? '−' : ''}${Math.abs(Math.round(v)).toLocaleString('ru-RU')}`;
+  return `<span class="ax-name">${name}</span>
+    <span class="ax-prev">${money(prev)}</span>
+    <span class="ax-cur ${cur < 0 ? 'neg' : ''}">${money(cur)}</span>
+    <span class="ax-diff">${balanceDelta(cur, prev) || '—'}</span>
+    <span class="ax-share">${total > 0 && cur > 0 ? (cur / total * 100).toFixed(0) + '%' : '—'}</span>`;
+}
+
+function assetTable(b, p, asOf, compare) {
+  const total = balanceValue(b, 'assets', 'total');
+  const body = BALANCE_LAYOUT[0].groups.map(group => {
+    const lines = group.lines.map(([, s, k]) => {
+      const cur = balanceValue(b, s, k);
+      const sub = assetRows(k, asOf, compare).map(r => {
+        const name = escHtml(r.name);
+        if (!r.items || !r.items.length) return `<div class="ax-row ax-sub">${assetCells(name, r.cur, r.prev, total)}</div>`;
+        const docs = [...r.items].sort((x, y) => x.date.localeCompare(y.date)).map(i => `
+          <div class="ax-doc"><span>${escHtml(i.text)} · ${formatDate(i.date)}${i.due ? ' · muddat: ' + formatDate(i.due) : ''}
+            ${i.due && i.due < asOf ? '<em>muddati o\'tgan</em>' : ''}</span><span>${plainMoney(i.rest)}</span></div>`).join('');
+        const late = r.items.some(i => i.due && i.due < asOf) ? ' <em>muddati o\'tgan</em>' : '';
+        return `<details><summary class="ax-row ax-sub">${assetCells('▸ ' + name + late, r.cur, r.prev, total)}</summary>${docs}</details>`;
+      }).join('');
+      return `<div class="ax-row ax-line">${assetCells(PLAIN_NAMES[k], cur, balanceValue(p, s, k), total)}</div>${sub}`;
+    }).join('');
+    const sum = x => group.lines.reduce((n, [, s, k]) => n + balanceValue(x, s, k), 0);
+    return `<div class="ax-group">${group.title}</div>${lines}
+      <div class="ax-row ax-subtotal">${assetCells('Jami ' + group.title.toLowerCase(), sum(b), sum(p), total)}</div>`;
+  }).join('');
+  return `<section class="bx-panel ax">
+    <div class="ax-row ax-head"><span class="ax-name">Bizda nima bor (aktivlar), so'm</span><span class="ax-prev">${formatDate(compare)}</span>
+      <span class="ax-cur">${formatDate(asOf)}</span><span class="ax-diff">O'zgarish</span><span class="ax-share">Ulushi</span></div>
+    ${body}
+    <div class="ax-row ax-total">${assetCells('Jami aktivlar', total, balanceValue(p, 'assets', 'total'), total)}</div>
+  </section>`;
 }
 
 // Eng muhim xulosalar, oddiy gap bilan
@@ -188,10 +222,8 @@ async function renderBalans() {
     </div>
     <div class="bx-note">${escHtml(firm ? firm.name : '')} · ${formatDate(asOf)} kungi holat · o'zgarish ${formatDate(compare)} ga nisbatan</div>
     <ul class="sd-advice">${plainAdvice(b, p)}</ul>
-    <div class="bx-cols">
-      <section class="bx-panel"><h3><span>Bizda nima bor (aktivlar)</span><b>${plainMoney(total('assets'))}</b></h3>${balanceSection(b, p, 'assets', asOf)}</section>
-      <section class="bx-panel"><h3><span>Biz kimga qancha beramiz</span><b>${plainMoney(total('liabilities'))}</b></h3>${balanceSection(b, p, 'liabilities', asOf)}</section>
-    </div>
+    ${assetTable(b, p, asOf, compare)}
+    <section class="bx-panel ax-debts"><h3><span>Biz kimga qancha beramiz</span><b>${plainMoney(total('liabilities'))}</b></h3>${balanceSection(b, p, 'liabilities', asOf)}</section>
     <div class="bl-print"><div class="fs-sheet">
       <div class="fs-head">
         <div class="fs-firm">${escHtml(firm ? firm.name : '')}</div>
