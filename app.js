@@ -1803,6 +1803,9 @@ async function renderBalans() {
   const line = (label, val, indent) => `<tr>
     <td style="${indent ? 'padding-left:28px;' : ''}">${escHtml(label)}</td>
     <td style="text-align:right">${fmt(val)}</td></tr>`;
+  const debtLine = (label, val, kind) => `<tr onclick="openDebtModal('${kind}', '${asOf}')" style="cursor:pointer" title="Kontragentlar bo'yicha ko'rish">
+    <td style="padding-left:28px;">${escHtml(label)} <span style="color:var(--text-muted)">›</span></td>
+    <td style="text-align:right">${fmt(val)}</td></tr>`;
   const total = (label, val) => `<tr style="border-top:1px solid var(--border);background:var(--bg-3)">
     <td><strong>${escHtml(label)}</strong></td>
     <td style="text-align:right"><strong>${fmt(val)}</strong></td></tr>`;
@@ -1830,7 +1833,7 @@ async function renderBalans() {
         <div class="table-wrap"><table><tbody>
           ${line('Pul mablag\'lari', b.assets.cash, true)}
           ${line('Yo\'ldagi pul', b.assets.in_transit, true)}
-          ${line('Debitorlik qarzi', b.assets.receivables, true)}
+          ${debtLine('Debitorlik qarzi', b.assets.receivables, 'receivables')}
           ${line('Berilgan qarzlar', b.assets.loan_receivable, true)}
           ${line('Berilgan avanslar', b.assets.advances_paid || 0, true)}
           ${line('Asosiy vositalar (net)', b.assets.fixed_assets_net, true)}
@@ -1840,7 +1843,7 @@ async function renderBalans() {
       <div class="chart-card" style="padding:0;overflow:hidden">
         <div style="padding:14px 20px;background:var(--bg-3)"><strong style="font-size:14px">MAJBURIYAT VA KAPITAL</strong></div>
         <div class="table-wrap"><table><tbody>
-          ${line('Kreditorlik qarzi', b.liabilities.payables, true)}
+          ${debtLine('Kreditorlik qarzi', b.liabilities.payables, 'payables')}
           ${line('To\'lanmagan soliqlar', b.liabilities.tax_payable, true)}
           ${line('Olingan qarzlar', b.liabilities.loan_payable, true)}
           ${line('Kredit qoldig\'i', b.liabilities.credit_payable, true)}
