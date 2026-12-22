@@ -229,40 +229,84 @@ function plDelta(cur, prev, inverse) {
   return `<span class="bl-delta ${(inverse ? diff < 0 : diff > 0) ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${plMoney(Math.abs(diff))}</span>`;
 }
 
-// Sodda: topdik, sarfladik, qoldi
+// Sodda: tushumdan sof foydagacha, har bir bo'lim alohida ochiladi
+function plSteps(x) {
+  const other = x.depreciation - x.disposal;          // amortizatsiya va asosiy vosita natijasi
+  return { revenue: x.revenue, cogs: x.cogs, gross: x.grossProfit, opex: x.opex + other, ebit: x.ebit,
+    finance: x.interest + x.tax, net: x.netProfit };
+}
+
+// Bo'lim ichidagi moddalar; har biri ochilsa hujjatlari chiqadi
+function plGroup(x, section, expense) {
+  return Object.entries(x.lines[section] || {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([name, value]) => {
+    const docs = x.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; })
+      .sort((a, b) => b.accrualDate.localeCompare(a.accrualDate));
+    const head = `<span>${docs.length ? '▸ ' : ''}${escHtml(name)}</span><span>${balanceNumber(expense ? -value : value)}</span>`;
+    if (!docs.length) return `<div class="wf-cat">${head}</div>`;
+    return `<details><summary class="wf-cat">${head}</summary>${docs.map(o => `<div class="wf-doc">
+      <span>${formatDate(o.accrualDate)} · ${escHtml([contragentName(o.contragentId), o.description || o.number].filter(Boolean).join(' · ') || '—')}</span>
+      <span>${fmt(o.amount)}</span></div>`).join('')}</details>`;
+  }).join('');
+}
+
 function plSimple(m) {
-  const prevOf = find => (m.rows.find(find) || {}).prev || 0;
-  const q = m.prevLabel ? { revenue: prevOf(r => r.label === 'Jami daromad'), netProfit: prevOf(r => r.cls === 'fs-grand') } : null;
-  const revenue = m.p.revenue, profit = m.p.netProfit, spent = revenue - profit;
-  const tile = (cls, label, value, delta) => `<div class="bx-tile ${cls}"><span>${label}</span>
-    <strong class="${value < 0 ? 'neg' : ''}">${plMoney(value)} so'm</strong>${delta}</div>`;
-  const bars = (items, total, color) => {
-    const max = Math.max(1, ...items.map(x => Math.abs(x.value)));
-    return items.map(x => `<div class="pt-bar${x.index === undefined ? '' : ' click'}"${x.index === undefined ? '' : ` role="button" tabindex="0" onclick="openPLDetail(${x.index})" onkeydown="if(event.key==='Enter')this.click()"`}>
-      <div><span>${escHtml(x.name)}</span><span><b>${plMoney(x.value)}</b> <small>${total > 0 ? (x.value / total * 100).toFixed(0) + '%' : ''}</small></span></div>
-      <i><em style="width:${(Math.abs(x.value) / max * 100).toFixed(1)}%;background:${color}"></em></i></div>`).join('') || '<div class="db-empty">Bu davrda yozuv yo\'q</div>';
-  };
-  const income = revenueByClient(m.from, m.to).map(([name, value]) => ({ name, value }));
-  const costs = m.rows.map((r, index) => ({ r, index }))
-    .filter(({ r }) => r.cls === 'fs-line' && r.detail !== 'revenue' && r.cur < 0)
-    .map(({ r, index }) => ({ name: r.label, value: -r.cur, index: r.detail ? index : undefined }))
-    .sort((a, b) => b.value - a.value);
-  const sentence = revenue > 0
-    ? (profit >= 0 ? `Har 100 so'm daromaddan <b>${Math.round(profit / revenue * 100)} so'm</b> foyda qoldi.`
-      : `Har 100 so'm daromadga <b>${Math.round(spent / revenue * 100)} so'm</b> sarflandi, ya'ni zarar.`)
-    : 'Bu davrda daromad yozilmagan.';
-  return `<div class="bx-tiles">
-      ${tile('', 'Topdik (daromad)', revenue, q ? plDelta(revenue, q.revenue) : '')}
-      ${tile('', 'Sarfladik (barcha xarajat)', spent, q ? plDelta(spent, q.revenue - q.netProfit, true) : '')}
-      ${tile('main', profit >= 0 ? 'Sof foyda' : 'Zarar', profit, q ? plDelta(profit, q.netProfit) : '')}
-    </div>
-    <div class="bx-note">${escHtml(m.period)}${m.prevLabel ? ' · o\'zgarish ' + escHtml(m.prevLabel) + ' ga nisbatan' : ''}</div>
-    <div class="pt-say ${profit >= 0 ? '' : 'bad'}">${sentence}</div>
-    <div class="pt-cols">
-      <section class="bx-panel"><h3>Pul qayerdan keldi</h3>${bars(income, revenue, 'var(--accent)')}</section>
-      <section class="bx-panel"><h3>Nimaga sarfladik</h3>${bars(costs, spent, 'var(--warning)')}</section>
-    </div>
-    <div class="bl-print">${plSheet(m)}</div>`;
+  const other = m.prevLabel ? comparePeriod(m.from, m.to, document.getElementById('plCompare').value) : null;
+  const cur = plSteps(m.p), prev = other ? plSteps(computePL(other.from, other.to)) : null;
+  const share = v => cur.revenue > 0 ? Math.round(v / cur.revenue * 100) + '%' : '';
+  const cells = (label, key, sign) => `<span class="wf-name">${label}</span>
+    <span class="wf-prev">${prev ? balanceNumber(sign * prev[key]) : ''}</span>
+    <span class="wf-val">${balanceNumber(sign * cur[key])}</span><span class="wf-pct">${share(cur[key])}</span>`;
+  const section = (label, key, sign, body) => `<details class="wf-sec"><summary class="wf-row">${cells('▸ ' + label, key, sign)}</summary>
+    <div class="wf-body">${body || '<div class="wf-cat"><span>Bu davrda yozuv yo\'q</span></div>'}</div></details>`;
+  const total = (cls, label, key) => `<div class="wf-row wf-total ${cls}">${cells('= ' + label, key, 1)}</div>`;
+  const extra = [['Amortizatsiya', m.p.depreciation], ['Asosiy vosita sotuvi natijasi', -m.p.disposal]]
+    .filter(([, v]) => Math.round(v))
+    .map(([name, v]) => `<div class="wf-cat"><span>${name}</span><span>${balanceNumber(-v)}</span></div>`).join('');
+  const sub = (title, body) => body ? `<div class="wf-sub">${title}</div>${body}` : '';
+  const margin = cur.revenue > 0 ? (cur.net / cur.revenue * 100).toFixed(0) + '%' : '—';
+
+  return `<div class="wf">
+    <section class="bx-panel">
+      <div class="wf-row wf-head"><span class="wf-name">Modda (so'm)</span><span class="wf-prev">${prev ? escHtml(m.prevLabel) : ''}</span>
+        <span class="wf-val">${escHtml(m.period)}</span><span class="wf-pct">Ulushi</span></div>
+      ${section('Sotuvdan tushum (Revenue)', 'revenue', 1, plGroup(m.p, 'revenue', false))}
+      ${section('Tannarx (COGS)', 'cogs', -1, plGroup(m.p, 'cogs', true))}
+      ${total('', 'Yalpi foyda (Gross Profit)', 'gross')}
+      ${section('Operatsion xarajatlar (OPEX)', 'opex', -1, plGroup(m.p, 'opex', true) + extra)}
+      ${total('', 'Operatsion foyda (EBIT)', 'ebit')}
+      ${section('Foizlar va soliq', 'finance', -1, sub('Foizlar', plGroup(m.p, 'interest', true)) + sub('Soliqlar', plGroup(m.p, 'tax', true)))}
+      ${total('net', 'Sof foyda (Net Income)', 'net')}
+    </section>
+    <section class="bx-panel wf-side">
+      <h3>Tushumdan sof foydagacha</h3>
+      <div class="wf-chart"><canvas id="plBridge"></canvas></div>
+      <div class="wf-margin ${cur.net < 0 ? 'bad' : ''}">Sof foyda marjasi = ${fmt(cur.net)} / ${fmt(cur.revenue)} = <b>${margin}</b></div>
+    </section>
+  </div>
+  <div class="bl-print">${plSheet(m)}</div>`;
+}
+
+let plBridgeInstance = null;
+function drawBridge(x) {
+  const canvas = document.getElementById('plBridge');
+  if (!canvas) return;
+  const v = plSteps(x), data = [v.revenue, v.gross, v.ebit, v.net];
+  const tc = chartColors();
+  const short = n => !n ? '0' : Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + ' mln' : Math.round(n / 1000) + ' ming';
+  plBridgeInstance = new Chart(canvas, {
+    type: 'bar',
+    data: { labels: ['Tushum', 'Yalpi foyda', 'EBIT', 'Sof foyda'],
+      datasets: [{ data, backgroundColor: data.map((n, i) => n < 0 ? '#E5636C' : ['#4F7DB8', '#6E9BD1', '#8FB8E8', '#24D07A'][i]) }] },
+    options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22 } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + fmt(c.raw) } } },
+      scales: { x: { ticks: { color: tc.tick }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: tc.tick, callback: short }, grid: { color: tc.grid } } } },
+    // ustun tepasiga qiymatini yozish
+    plugins: [{ id: 'values', afterDatasetsDraw(chart) {
+      const ctx = chart.ctx; ctx.save(); ctx.fillStyle = tc.legend; ctx.font = '600 12px Space Grotesk'; ctx.textAlign = 'center';
+      chart.getDatasetMeta(0).data.forEach((bar, i) => ctx.fillText(short(data[i]), bar.x, Math.min(bar.y, bar.base) - 6));
+      ctx.restore(); } }]
+  });
 }
 
 function plSheetHead(m, title) {
@@ -329,6 +373,7 @@ function renderPL() {
   plShown = m;
   const cards = document.getElementById('plCards'), wrap = document.getElementById('plWrap');
   if (plChartInstance) { plChartInstance.destroy(); plChartInstance = null; }
+  if (plBridgeInstance) { plBridgeInstance.destroy(); plBridgeInstance = null; }
   if (m.empty) { cards.innerHTML = ''; wrap.innerHTML = emptyState('📑', 'Ma\'lumot yo\'q', 'Tanlangan davr uchun operatsiya topilmadi'); return; }
   const official = template === 'official';
   const margin = v => m.p.revenue > 0 ? (v / m.p.revenue * 100).toFixed(1) + '%' : '—';
@@ -360,6 +405,7 @@ function renderPL() {
       </div>`}
     </div>`);
   if (template === 'budget') return;
+  if (template === 'simple') drawBridge(m.p);
 
   const list = months.map(k => computePL(k, k));
   const tc = chartColors();
