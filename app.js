@@ -137,8 +137,10 @@ function parseAmountInput(id) {
   return raw ? Number(raw) : 0;
 }
 
-function today() { return new Date().toISOString().slice(0, 10); }
-function currentMonth() { return new Date().toISOString().slice(0, 7); }
+// Mahalliy vaqt bo'yicha YYYY-MM-DD (toISOString UTC beradi: Toshkentda 05:00 gacha kechagi sana chiqardi)
+function localDate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function today() { return localDate(new Date()); }
+function currentMonth() { return today().slice(0, 7); }
 
 function formatDate(d) {
   if (!d) return '—';
@@ -1136,6 +1138,12 @@ function qeReloadCategories() {
   document.getElementById('qe_cat').innerHTML = categoryOptions(null, type);
 }
 
+// To'lov usuli tanlangan hisob turidan olinadi ("yo'ldagi pul" bank hisoblanadi)
+function methodForAccount(accountId) {
+  const type = (accById(accountId) || {}).accountType;
+  return PAYMENT_METHODS.includes(type) ? type : 'bank';
+}
+
 async function saveQuickEntry(btn) {
   const amount = parseAmountInput('qe_amount');
   const categoryId = document.getElementById('qe_cat').value;
@@ -1159,7 +1167,7 @@ async function saveQuickEntry(btn) {
 
     const { error: payErr } = await sb.from('payments').insert({
       operation_id: opId, account_id: accountId, amount,
-      payment_date: date, payment_method: 'naqd', note
+      payment_date: date, payment_method: methodForAccount(accountId), note
     });
     if (payErr) { toast('Operatsiya yaratildi, lekin to\'lovda xatolik: ' + payErr.message, 'error', 6000); return; }
 
@@ -1913,9 +1921,9 @@ async function ensureUpcomingReports() {
   const existing = firmReports();
   const now = new Date();
   const dueDate = (freq, offset) => {
-    if (freq === 'Oylik') return new Date(now.getFullYear(), now.getMonth() + offset, 20).toISOString().slice(0, 10);
-    if (freq === 'Choraklik') { const q = Math.floor(now.getMonth() / 3); return new Date(now.getFullYear(), q * 3 + 3 + offset * 3, 20).toISOString().slice(0, 10); }
-    return new Date(now.getFullYear() + offset, 1, 20).toISOString().slice(0, 10);
+    if (freq === 'Oylik') return localDate(new Date(now.getFullYear(), now.getMonth() + offset, 20));
+    if (freq === 'Choraklik') { const q = Math.floor(now.getMonth() / 3); return localDate(new Date(now.getFullYear(), q * 3 + 3 + offset * 3, 20)); }
+    return localDate(new Date(now.getFullYear() + offset, 1, 20));
   };
   const toInsert = [];
   keys.forEach(key => {
@@ -1924,7 +1932,7 @@ async function ensureUpcomingReports() {
     const offsets = cat.freq === 'Oylik' ? [0, 1, 2] : cat.freq === 'Choraklik' ? [0, 1] : [0];
     offsets.forEach(offset => {
       const due = dueDate(cat.freq, offset);
-      const already = existing.some(r => r.type === cat.label && r.dueDate === due) ||
+      const already = existing.some(r => r.type === cat.label && monthOf(r.dueDate) === monthOf(due)) ||
         toInsert.some(r => r.type === cat.label && r.due_date === due);
       if (!already) toInsert.push({ firm_id: activeFirmId, type: cat.label, due_date: due, status: 'Kutilmoqda' });
     });
@@ -2525,7 +2533,7 @@ function getLastNMonths(n) {
   const out = [];
   for (let i = n - 1; i >= 0; i--) {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
-    out.push(d.toISOString().slice(0, 7));
+    out.push(localDate(d).slice(0, 7));
   }
   return out;
 }
