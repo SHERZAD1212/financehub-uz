@@ -1208,118 +1208,12 @@ async function saveTransfer(btn) {
   } finally { setBtnLoading(btn, false); }
 }
 
-function renderKassa() {
-  const accFilter = document.getElementById('kassaAccountFilter');
-  if (accFilter) {
-    const cur = accFilter.value;
-    accFilter.innerHTML = '<option value="">Barcha hisoblar</option>' +
-      firmAccounts(true).map(a => `<option value="${a.id}">${escHtml(a.name)}</option>`).join('');
-    accFilter.value = cur;
-  }
-
-  const q = (document.getElementById('kassaSearch')?.value || '').toLowerCase();
-  const accF = document.getElementById('kassaAccountFilter')?.value || '';
-  const monthF = document.getElementById('kassaMonthFilter')?.value || '';
-
-  let list = firmPayments();
-  if (accF) list = list.filter(p => p.accountId === accF);
-  if (monthF) list = list.filter(p => monthOf(p.paymentDate) === monthF);
-  if (q) list = list.filter(p => {
-    const cat = paymentCategory(p);
-    const op = opById(p.operationId);
-    return (cat && cat.name.toLowerCase().includes(q)) ||
-           (p.note || '').toLowerCase().includes(q) ||
-           (op && contragentName(op.contragentId).toLowerCase().includes(q));
-  });
-  list.sort((a, b) => (b.paymentDate || '').localeCompare(a.paymentDate || ''));
-
-  // Kartalar barcha pul harakatini hisoblaydi (qarz, kapital ham); pastdagi ro'yxat faqat operatsiya to'lovlari
-  const all = cashItems();
-  const totalIn = all.reduce((s, x) => s + Math.max(x.amount, 0), 0);
-  const totalOut = all.reduce((s, x) => s + Math.max(-x.amount, 0), 0);
-  const monthNow = currentMonth();
-  const monthIn = all.filter(x => monthOf(x.date) === monthNow)
-    .reduce((s, x) => s + Math.max(x.amount, 0), 0);
-
-  document.getElementById('kassaCards').innerHTML = `
-    <div class="stat-card accent"><div class="stat-icon accent">💰</div>
-      <div class="stat-label">Jami pul mablag'lari</div><div class="stat-value">${fmt(totalCash())}</div></div>
-    <div class="stat-card success"><div class="stat-icon success">↑</div>
-      <div class="stat-label">Jami kirim</div><div class="stat-value">${fmt(totalIn)}</div></div>
-    <div class="stat-card danger"><div class="stat-icon danger">↓</div>
-      <div class="stat-label">Jami chiqim</div><div class="stat-value">${fmt(totalOut)}</div></div>
-    <div class="stat-card warning"><div class="stat-icon warning">📅</div>
-      <div class="stat-label">Shu oy kirim</div><div class="stat-value">${fmt(monthIn)}</div></div>`;
-
-  const accs = firmAccounts(true);
-  document.getElementById('accountBalancesWrap').innerHTML = accs.length ? `
-    <div class="table-wrap" style="margin-bottom:16px"><table>
-      <thead><tr><th>Hisob</th><th>Turi</th><th style="text-align:right">Joriy qoldiq</th></tr></thead>
-      <tbody>
-        ${accs.map(a => `<tr>
-          <td><strong>${escHtml(a.name)}</strong></td>
-          <td><span class="badge info">${escHtml(accountTypeLabel(a.accountType))}</span></td>
-          <td style="text-align:right;font-weight:600">${fmtSign(accountBalance(a.id))}</td>
-        </tr>`).join('')}
-        ${inTransitTotal() ? `<tr><td colspan="2" style="color:var(--warning-light)">🚚 Yo'ldagi pul</td>
-          <td style="text-align:right;font-weight:600">${fmt(inTransitTotal())}</td></tr>` : ''}
-        <tr style="border-top:2px solid var(--border);background:var(--bg-3)">
-          <td colspan="2"><strong>JAMI</strong></td>
-          <td style="text-align:right"><strong>${fmt(totalCash())}</strong></td></tr>
-      </tbody></table></div>` : '';
-
-  const wrap = document.getElementById('kassaWrap');
-  if (!list.length) {
-    wrap.innerHTML = emptyState('💵', 'To\'lov topilmadi', '"Kirim / Chiqim" tugmasi orqali yozuv qo\'shing');
-    return;
-  }
-
-  wrap.innerHTML = `
-    <div class="table-wrap"><table>
-      <thead><tr><th>Sana</th><th>Kategoriya</th><th>Kontragent</th><th>Hisob</th>
-        <th style="text-align:right">Summa</th><th></th></tr></thead>
-      <tbody>${list.map(p => {
-        const cat = paymentCategory(p);
-        const op = opById(p.operationId);
-        const acc = accById(p.accountId);
-        return `<tr>
-          <td>${formatDate(p.paymentDate)}</td>
-          <td><div class="tx-party"><div class="tx-av">${escHtml(avatarInitials(cat ? cat.name : '?'))}</div>
-            <div class="tx-nm">${escHtml(cat ? cat.name : '—')}</div></div></td>
-          <td>${escHtml(op ? contragentName(op.contragentId) : '') || '—'}</td>
-          <td>${escHtml(acc ? acc.name : '—')}</td>
-          <td style="text-align:right">${fmtSign(paymentSigned(p))}</td>
-          <td><div class="row-actions">
-            <button class="btn btn-sm btn-danger buxgalter-only" onclick="deletePayment('${p.id}')">🗑</button>
-          </div></td>
-        </tr>`;
-      }).join('')}</tbody>
-    </table></div>`;
-}
-
 async function deletePayment(id) {
   if (!(await confirmDialog('Ushbu to\'lovni o\'chirasizmi?'))) return;
   const { error } = await sb.from('payments').delete().eq('id', id);
   if (error) { toast('Xatolik: ' + error.message, 'error'); return; }
   toast('To\'lov o\'chirildi', 'success');
   await refreshAndRender();
-}
-
-function exportKassaCSV() {
-  const list = firmPayments().sort((a, b) => (a.paymentDate || '').localeCompare(b.paymentDate || ''));
-  if (!list.length) { toast('Eksport uchun ma\'lumot yo\'q', 'warning'); return; }
-  const rows = [['Sana', 'Kategoriya', 'P/L bo\'limi', 'Kontragent', 'Hisob', 'Usul', 'Summa', 'Izoh']];
-  list.forEach(p => {
-    const cat = paymentCategory(p);
-    const op = opById(p.operationId);
-    rows.push([
-      p.paymentDate, cat ? cat.name : '', cat ? sectionLabel(cat.pnlSection) : '',
-      op ? contragentName(op.contragentId) : '', (accById(p.accountId) || {}).name || '',
-      p.paymentMethod, paymentSigned(p), p.note
-    ]);
-  });
-  downloadCSV(rows, `kassa_${today()}.csv`);
-  toast('CSV yuklab olindi', 'success');
 }
 
 // ══════════════════════════════════════════

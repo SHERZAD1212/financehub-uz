@@ -2,7 +2,7 @@
 // O'z fayllarimizni HAR DOIM tarmoqdan yangi oladi (eski keshni ushlab qolmaydi).
 // Faqat internet yo'q bo'lganda keshdan beradi (offline uchun).
 const CACHE_NAME = 'financehub-v9';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './kapital.js', './davr.js', './tarix.js', './balans.js', './boshqaruv.js', './hisobotlar.js', './balans_batafsil.js', './manifest.json'];
+const ASSETS = ['./', './index.html', './style.css', './app.js', './kapital.js', './davr.js', './tarix.js', './balans.js', './kassa.js', './boshqaruv.js', './hisobotlar.js', './balans_batafsil.js', './manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).catch(() => {}));

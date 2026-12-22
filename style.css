@@ -1699,3 +1699,14 @@ tbody td { padding: 13px 18px; }
 .db-empty { font-size: 13px; color: var(--text-muted); }
 @media (max-width: 1100px) { #dashboardCards { grid-template-columns: repeat(2, 1fr); } #dashboardInsights { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { #dashboardCards { grid-template-columns: 1fr; } }
+
+/* ── Kassa ── */
+.ks-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ks-active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#kassaCards { display: flex; flex-wrap: wrap; gap: 1px; margin-bottom: 16px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.ks-sum { flex: 1 1 150px; background: var(--bg-2); padding: 11px 16px; }
+.ks-sum span { display: block; font-size: 11.5px; color: var(--text-secondary); }
+.ks-sum strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ks-sum.in strong { color: var(--success-light); }
+.ks-sum.out strong { color: var(--danger-light); }
+.ks-sum.end { background: var(--bg-3); }
