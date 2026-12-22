@@ -183,6 +183,10 @@
           <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
           <span class="nav-label">Davrni yopish</span>
         </a>
+        <a class="nav-item" data-view="tarix" onclick="showView('tarix')">
+          <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
+          <span class="nav-label">O'zgarishlar tarixi</span>
+        </a>
         <a class="nav-item" data-view="kategoriyalar" onclick="showView('kategoriyalar')">
           <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
           <span class="nav-label">Kategoriyalar</span>
@@ -348,6 +352,12 @@
       <section class="view" id="view-davr">
         <div class="source-hint">🔒 Yopilgan oyning yozuvlarini qo'shib, o'zgartirib yoki o'chirib bo'lmaydi. Xato topilsa, buxgalter oyni qayta ochadi.</div>
         <div id="davrWrap"></div>
+      </section>
+
+      <!-- O'ZGARISHLAR TARIXI -->
+      <section class="view" id="view-tarix">
+        <div class="source-hint">Har bir qo'shish, o'zgartirish va o'chirish bazaning o'zida yoziladi. Tarixni o'zgartirib bo'lmaydi.</div>
+        <div id="tarixWrap"></div>
       </section>
 
       <!-- BYUDJET -->
@@ -528,7 +538,8 @@
 
 <script src="kapital.js?v=17"></script>
 <script src="davr.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="tarix.js?v=20"></script>
+<script src="app.js?v=20"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

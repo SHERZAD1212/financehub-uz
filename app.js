@@ -79,6 +79,7 @@ const PAGE_TITLES = {
   balans: 'Balans',
   moliyalash: 'Qarz va kapital',
   davr: 'Davrni yopish',
+  tarix: "O'zgarishlar tarixi",
   soliqlar: 'Soliqlar',
   hisobotlar: 'Hisobot muddatlari',
   kategoriyalar: 'Kategoriyalar',
@@ -2752,6 +2753,7 @@ function renderAll() {
     case 'balans': renderBalans(); break;
     case 'moliyalash': renderMoliyalash(); break;
     case 'davr': renderDavr(); break;
+    case 'tarix': renderTarix(); break;
     case 'soliqlar': renderSoliqlar(); break;
     case 'hisobotlar': renderReports(); ensureUpcomingReports(); break;
     case 'kategoriyalar': renderKategoriyalar(); break;
