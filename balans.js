@@ -91,19 +91,36 @@ function plainMoney(v) {
   return (v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('ru-RU') + ' so\'m';
 }
 
-function plainBlock(number, cls, title, b, section, totalLabel, asOf) {
-  const rows = BALANCE_LAYOUT.find(x => x.totalKey === section).groups.flatMap(g => g.lines)
+// Har bir modda bitta rangli plitka: [belgi, rang]
+const TILE_STYLE = {
+  cash: ['💵', 'blue'], in_transit: ['🚚', 'blue'], receivables: ['🤝', 'green'], advances_paid: ['📤', 'green'],
+  loan_receivable: ['🏦', 'green'], fixed_assets_net: ['🖥️', 'blue'], payables: ['🧾', 'amber'], tax_payable: ['🏛️', 'amber'],
+  advances_received: ['📥', 'amber'], loan_payable: ['💳', 'amber'], credit_payable: ['🏦', 'amber']
+};
+
+// O'zgarish belgisi. Majburiyatda o'sish yomon, shuning uchun rang teskari.
+function balanceDelta(cur, prev, inverse) {
+  const diff = Math.round(cur - prev);
+  if (!diff) return '';
+  const good = inverse ? diff < 0 : diff > 0;
+  return `<span class="bl-delta ${good ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff).toLocaleString('ru-RU')}</span>`;
+}
+
+function plainTiles(b, p, section, asOf) {
+  const inverse = section === 'liabilities';
+  return BALANCE_LAYOUT.find(x => x.totalKey === section).groups.flatMap(g => g.lines)
     .filter(([, s, k]) => Math.round(balanceValue(b, s, k)))
     .map(([, s, k, debt]) => {
       const v = balanceValue(b, s, k);
-      const attrs = debt ? `class="sd-row click" role="button" tabindex="0" onclick="openDebtModal('${debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : 'class="sd-row"';
-      return `<div ${attrs}><span>${PLAIN_NAMES[k]}${debt ? ' <u>kimlar?</u>' : ''}</span><strong class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</strong></div>`;
-    }).join('');
-  return `<section class="sd-block ${cls}">
-    <h3><b>${number}</b>${title}</h3>
-    ${rows || '<div class="sd-row"><span>Hech narsa yo\'q</span><strong>0 so\'m</strong></div>'}
-    <div class="sd-row sd-total"><span>${totalLabel}</span><strong>${plainMoney(balanceValue(b, section, 'total'))}</strong></div>
-  </section>`;
+      const [icon, tone] = TILE_STYLE[k];
+      const attrs = debt ? ` role="button" tabindex="0" onclick="openDebtModal('${debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : '';
+      return `<div class="tl ${v < 0 ? 'red' : tone}${debt ? ' click' : ''}"${attrs}>
+        <span><i>${icon}</i> ${PLAIN_NAMES[k]}</span>
+        <strong>${plainMoney(v)}</strong>
+        ${balanceDelta(v, balanceValue(p, s, k), inverse)}
+        ${debt ? '<u>Kimlar? ›</u>' : ''}
+      </div>`;
+    }).join('') || '<div class="tl blue"><span>Hech narsa yo\'q</span><strong>0 so\'m</strong></div>';
 }
 
 // Eng muhim xulosalar, oddiy gap bilan
@@ -116,8 +133,6 @@ function plainAdvice(b, p) {
   else if (cash < debt) list.push(['mid', 'Hozirgi pul hamma qarzni to\'lashga yetmaydi.']);
   else if (debt > 0) list.push(['good', 'Hozirgi pul hamma qarzni to\'lashga yetadi.']);
   if (owed > 0 && owed > cash) list.push(['mid', `Pulingizning katta qismi mijozlarda: ${plainMoney(owed)}. Shuni undirish kerak.`]);
-  const change = Math.round(balanceValue(b, 'equity', 'total') - balanceValue(p, 'equity', 'total'));
-  if (change) list.push([change > 0 ? 'good' : 'bad', `Taqqoslangan sanadan beri o'zingizniki ${plainMoney(Math.abs(change))}ga ${change > 0 ? 'ko\'paydi' : 'kamaydi'}.`]);
   return list.map(([level, text]) => `<li class="${level}">${text}</li>`).join('');
 }
 
@@ -158,16 +173,18 @@ async function renderBalans() {
   const own = balanceValue(b, 'equity', 'total');
   wrap.innerHTML = `
     <div class="sd">
-      <div class="sd-head"><strong>${escHtml(firm ? firm.name : '')}</strong><span>${formatDate(asOf)} kungi holat</span></div>
-      <ul class="sd-advice">${plainAdvice(b, p)}</ul>
+      <div class="sd-head"><strong>${escHtml(firm ? firm.name : '')}</strong><span>${formatDate(asOf)} kungi holat · o'zgarish ${formatDate(compare)} ga nisbatan</span></div>
       ${ok ? '' : `<div class="sd-error">⚠️ Hisob yopilmadi, farq: ${plainMoney(check)}. Buxgalterga ko'rsating.</div>`}
-      ${plainBlock(1, 'a', 'Bizda nima bor', b, 'assets', 'Hammasi bo\'lib bizda', asOf)}
-      ${plainBlock(2, 'l', 'Kimga qancha qarzdormiz', b, 'liabilities', 'Jami qarzimiz', asOf)}
-      <section class="sd-result">
-        <h3><b>3</b>Qarzlarni ayirsak, o'zimizga qoladi</h3>
-        <strong class="${own < 0 ? 'neg' : ''}">${plainMoney(own)}</strong>
-        <span>${plainMoney(balanceValue(b, 'assets', 'total'))} − ${plainMoney(balanceValue(b, 'liabilities', 'total'))}</span>
-      </section>
+      <div class="sd-hero">
+        <span>Qarzlarni ayirsak, o'zimizga qoladi</span>
+        <strong>${plainMoney(own)}</strong>
+        ${balanceDelta(own, balanceValue(p, 'equity', 'total'))}
+      </div>
+      <div class="sd-title"><h3>Bizda nima bor</h3><b>${plainMoney(balanceValue(b, 'assets', 'total'))}</b></div>
+      <div class="sd-grid">${plainTiles(b, p, 'assets', asOf)}</div>
+      <div class="sd-title"><h3>Biz kimga qancha beramiz</h3><b>${plainMoney(balanceValue(b, 'liabilities', 'total'))}</b></div>
+      <div class="sd-grid">${plainTiles(b, p, 'liabilities', asOf)}</div>
+      <ul class="sd-advice">${plainAdvice(b, p)}</ul>
     </div>
     <div class="bl-print"><div class="fs-sheet">
       <div class="fs-head">
