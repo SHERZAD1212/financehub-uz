@@ -91,13 +91,6 @@ function plainMoney(v) {
   return (v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('ru-RU') + ' so\'m';
 }
 
-// Har bir modda bitta rangli plitka: [belgi, rang]
-const TILE_STYLE = {
-  cash: ['💵', 'blue'], in_transit: ['🚚', 'blue'], receivables: ['🤝', 'green'], advances_paid: ['📤', 'green'],
-  loan_receivable: ['🏦', 'green'], fixed_assets_net: ['🖥️', 'blue'], payables: ['🧾', 'amber'], tax_payable: ['🏛️', 'amber'],
-  advances_received: ['📥', 'amber'], loan_payable: ['💳', 'amber'], credit_payable: ['🏦', 'amber']
-};
-
 // O'zgarish belgisi. Majburiyatda o'sish yomon, shuning uchun rang teskari.
 function balanceDelta(cur, prev, inverse) {
   const diff = Math.round(cur - prev);
@@ -106,21 +99,35 @@ function balanceDelta(cur, prev, inverse) {
   return `<span class="bl-delta ${good ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff).toLocaleString('ru-RU')}</span>`;
 }
 
-function plainTiles(b, p, section, asOf) {
+// Modda ichidagi tafsilot: pul — hisoblar bo'yicha, qarz — kontragentlar bo'yicha
+function balanceDetail(key, total, asOf) {
+  let rows = [];
+  if (key === 'cash') rows = firmAccounts(true).map(a => [a.name, accountBalance(a.id, asOf)]);
+  else if (key === 'receivables' || key === 'payables') rows = debtBreakdown(key, asOf).map(g => [g.name, g.total]);
+  else return '';
+  rows = rows.filter(([, v]) => Math.round(v));
+  const rest = Math.round(total - rows.reduce((sum, [, v]) => sum + v, 0));
+  if (rest && rows.length) rows.push(['Boshqa yozuvlar', rest]);
+  const line = ([name, v]) => `<div class="bx-sub"><span>${escHtml(name)}</span><span class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</span></div>`;
+  const more = rows.slice(6);
+  return rows.slice(0, 6).map(line).join('') +
+    (more.length ? `<details class="bx-more"><summary>Yana ${more.length} ta</summary>${more.map(line).join('')}</details>` : '');
+}
+
+// Aktivlar to'liq ko'rsatiladi (nol bo'lsa ham), qarzlarda faqat bor moddalar
+function balanceSection(b, p, section, asOf) {
   const inverse = section === 'liabilities';
-  return BALANCE_LAYOUT.find(x => x.totalKey === section).groups.flatMap(g => g.lines)
-    .filter(([, s, k]) => Math.round(balanceValue(b, s, k)))
-    .map(([, s, k, debt]) => {
-      const v = balanceValue(b, s, k);
-      const [icon, tone] = TILE_STYLE[k];
-      const attrs = debt ? ` role="button" tabindex="0" onclick="openDebtModal('${debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : '';
-      return `<div class="tl ${v < 0 ? 'red' : tone}${debt ? ' click' : ''}"${attrs}>
-        <span><i>${icon}</i> ${PLAIN_NAMES[k]}</span>
-        <strong>${plainMoney(v)}</strong>
-        ${balanceDelta(v, balanceValue(p, s, k), inverse)}
-        ${debt ? '<u>Kimlar? ›</u>' : ''}
-      </div>`;
-    }).join('') || '<div class="tl blue"><span>Hech narsa yo\'q</span><strong>0 so\'m</strong></div>';
+  const lines = BALANCE_LAYOUT.find(x => x.totalKey === section).groups.flatMap(g => g.lines)
+    .filter(([, s, k]) => !inverse || Math.round(balanceValue(b, s, k)));
+  return lines.map(([, s, k, debt]) => {
+    const v = balanceValue(b, s, k);
+    return `<div class="bx-item${Math.round(v) ? '' : ' zero'}">
+      <div class="bx-line"><span>${PLAIN_NAMES[k]}</span><strong class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</strong></div>
+      <div class="bx-meta">${balanceDelta(v, balanceValue(p, s, k), inverse)}
+        ${debt && Math.round(v) ? `<button class="bx-link" onclick="openDebtModal('${debt}', '${asOf}')">Hujjatlarini ko'rish ›</button>` : ''}</div>
+      ${balanceDetail(k, v, asOf)}
+    </div>`;
+  }).join('') || '<div class="bx-item zero"><div class="bx-line"><span>Qarzimiz yo\'q</span><strong>0 so\'m</strong></div></div>';
 }
 
 // Eng muhim xulosalar, oddiy gap bilan
@@ -171,20 +178,19 @@ async function renderBalans() {
   const ok = Math.abs(check) < 1;
   const cash = balanceValue(b, 'assets', 'cash');
   const own = balanceValue(b, 'equity', 'total');
+  const total = key => balanceValue(b, key, 'total');
   wrap.innerHTML = `
-    <div class="sd">
-      <div class="sd-head"><strong>${escHtml(firm ? firm.name : '')}</strong><span>${formatDate(asOf)} kungi holat · o'zgarish ${formatDate(compare)} ga nisbatan</span></div>
-      ${ok ? '' : `<div class="sd-error">⚠️ Hisob yopilmadi, farq: ${plainMoney(check)}. Buxgalterga ko'rsating.</div>`}
-      <div class="sd-hero">
-        <span>Qarzlarni ayirsak, o'zimizga qoladi</span>
-        <strong>${plainMoney(own)}</strong>
-        ${balanceDelta(own, balanceValue(p, 'equity', 'total'))}
-      </div>
-      <div class="sd-title"><h3>Bizda nima bor</h3><b>${plainMoney(balanceValue(b, 'assets', 'total'))}</b></div>
-      <div class="sd-grid">${plainTiles(b, p, 'assets', asOf)}</div>
-      <div class="sd-title"><h3>Biz kimga qancha beramiz</h3><b>${plainMoney(balanceValue(b, 'liabilities', 'total'))}</b></div>
-      <div class="sd-grid">${plainTiles(b, p, 'liabilities', asOf)}</div>
-      <ul class="sd-advice">${plainAdvice(b, p)}</ul>
+    ${ok ? '' : `<div class="fs-note warn">⚠️ Hisob yopilmadi, farq: ${plainMoney(check)}. Buxgalterga ko'rsating.</div>`}
+    <div class="bx-tiles">
+      <div class="bx-tile"><span>Bizda nima bor</span><strong>${plainMoney(total('assets'))}</strong>${balanceDelta(total('assets'), balanceValue(p, 'assets', 'total'))}</div>
+      <div class="bx-tile"><span>Biz beradigan qarz</span><strong class="warn">${plainMoney(total('liabilities'))}</strong>${balanceDelta(total('liabilities'), balanceValue(p, 'liabilities', 'total'), true)}</div>
+      <div class="bx-tile main"><span>O'zimizga qoladi</span><strong class="${own < 0 ? 'neg' : ''}">${plainMoney(own)}</strong>${balanceDelta(own, balanceValue(p, 'equity', 'total'))}</div>
+    </div>
+    <div class="bx-note">${escHtml(firm ? firm.name : '')} · ${formatDate(asOf)} kungi holat · o'zgarish ${formatDate(compare)} ga nisbatan</div>
+    <ul class="sd-advice">${plainAdvice(b, p)}</ul>
+    <div class="bx-cols">
+      <section class="bx-panel"><h3><span>Bizda nima bor (aktivlar)</span><b>${plainMoney(total('assets'))}</b></h3>${balanceSection(b, p, 'assets', asOf)}</section>
+      <section class="bx-panel"><h3><span>Biz kimga qancha beramiz</span><b>${plainMoney(total('liabilities'))}</b></h3>${balanceSection(b, p, 'liabilities', asOf)}</section>
     </div>
     <div class="bl-print"><div class="fs-sheet">
       <div class="fs-head">
