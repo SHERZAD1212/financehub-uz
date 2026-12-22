@@ -119,7 +119,8 @@ function canEdit() {
 
 function fmt(n) {
   if (n === null || n === undefined || isNaN(n)) return '0 so\'m';
-  return Math.abs(Math.round(n)).toLocaleString('ru-RU') + ' so\'m';
+  const v = Math.round(n);
+  return (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('ru-RU') + ' so\'m';
 }
 
 function fmtSign(n) {
@@ -1500,7 +1501,7 @@ function renderPL() {
     return entries.map(([name, amt]) => `<tr>
       <td style="padding-left:28px">${escHtml(name)}</td>
       <td style="text-align:right" class="${section === 'revenue' ? (amt >= 0 ? 'amount-positive' : 'amount-negative') : 'amount-negative'}">
-        ${section === 'revenue' ? (amt >= 0 ? '+' : '−') : '−'}${fmt(amt)}</td>
+        ${section === 'revenue' ? (amt >= 0 ? '+' : '−') : '−'}${fmt(Math.abs(amt))}</td>
       <td style="text-align:right;color:var(--text-muted)">${pct(amt)}</td></tr>`).join('');
   };
   const totalRow = (label, amount, strong) => `<tr style="border-top:1px solid var(--border)${strong ? ';background:var(--bg-3)' : ''}">
@@ -1785,87 +1786,6 @@ function exportCashflowCSV() {
 // ══════════════════════════════════════════
 // BALANS (RPC)
 // ══════════════════════════════════════════
-
-async function renderBalans() {
-  const dateEl = document.getElementById('balansDate');
-  if (dateEl && !dateEl.value) dateEl.value = today();
-  const asOf = dateEl ? dateEl.value : today();
-  const wrap = document.getElementById('balansWrap');
-  wrap.innerHTML = skeletonGrid(4) + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-    <div>${skeletonRows(6)}</div><div>${skeletonRows(6)}</div></div>`;
-
-  const { data, error } = await sb.rpc('firm_balance_sheet', { f: activeFirmId, as_of: asOf });
-  if (error) {
-    wrap.innerHTML = emptyState('⚠️', 'Balansni hisoblab bo\'lmadi', error.message);
-    return;
-  }
-  const b = data;
-  const line = (label, val, indent) => `<tr>
-    <td style="${indent ? 'padding-left:28px;' : ''}">${escHtml(label)}</td>
-    <td style="text-align:right">${fmt(val)}</td></tr>`;
-  const debtLine = (label, val, kind) => `<tr onclick="openDebtModal('${kind}', '${asOf}')" style="cursor:pointer" title="Kontragentlar bo'yicha ko'rish">
-    <td style="padding-left:28px;">${escHtml(label)} <span style="color:var(--text-muted)">›</span></td>
-    <td style="text-align:right">${fmt(val)}</td></tr>`;
-  const total = (label, val) => `<tr style="border-top:1px solid var(--border);background:var(--bg-3)">
-    <td><strong>${escHtml(label)}</strong></td>
-    <td style="text-align:right"><strong>${fmt(val)}</strong></td></tr>`;
-
-  const check = Number(b.balance_check) || 0;
-  const ok = Math.abs(check) < 1;
-
-  wrap.innerHTML = `
-    <div class="stats-grid" style="margin-bottom:20px">
-      <div class="stat-card accent"><div class="stat-icon accent">📦</div>
-        <div class="stat-label">Jami aktivlar</div><div class="stat-value">${fmt(b.assets.total)}</div></div>
-      <div class="stat-card warning"><div class="stat-icon warning">📉</div>
-        <div class="stat-label">Jami majburiyatlar</div><div class="stat-value">${fmt(b.liabilities.total)}</div></div>
-      <div class="stat-card success"><div class="stat-icon success">🏛️</div>
-        <div class="stat-label">Jami kapital</div><div class="stat-value">${fmt(b.equity.total)}</div></div>
-      <div class="stat-card ${ok ? 'success' : 'danger'}">
-        <div class="stat-icon ${ok ? 'success' : 'danger'}">${ok ? '✓' : '⚠️'}</div>
-        <div class="stat-label">Balans tekshiruvi</div>
-        <div class="stat-value" style="font-size:16px">${ok ? 'To\'g\'ri' : 'Farq: ' + fmt(check)}</div></div>
-    </div>
-
-    <div class="dashboard-grid" style="grid-template-columns:1fr 1fr">
-      <div class="chart-card" style="padding:0;overflow:hidden">
-        <div style="padding:14px 20px;background:var(--bg-3)"><strong style="font-size:14px">AKTIVLAR</strong></div>
-        <div class="table-wrap"><table><tbody>
-          ${line('Pul mablag\'lari', b.assets.cash, true)}
-          ${line('Yo\'ldagi pul', b.assets.in_transit, true)}
-          ${debtLine('Debitorlik qarzi', b.assets.receivables, 'receivables')}
-          ${line('Berilgan qarzlar', b.assets.loan_receivable, true)}
-          ${line('Berilgan avanslar', b.assets.advances_paid || 0, true)}
-          ${line('Asosiy vositalar (net)', b.assets.fixed_assets_net, true)}
-          ${total('JAMI AKTIVLAR', b.assets.total)}
-        </tbody></table></div>
-      </div>
-      <div class="chart-card" style="padding:0;overflow:hidden">
-        <div style="padding:14px 20px;background:var(--bg-3)"><strong style="font-size:14px">MAJBURIYAT VA KAPITAL</strong></div>
-        <div class="table-wrap"><table><tbody>
-          ${debtLine('Kreditorlik qarzi', b.liabilities.payables, 'payables')}
-          ${line('To\'lanmagan soliqlar', b.liabilities.tax_payable, true)}
-          ${line('Olingan qarzlar', b.liabilities.loan_payable, true)}
-          ${line('Kredit qoldig\'i', b.liabilities.credit_payable, true)}
-          ${line('Olingan avanslar', b.liabilities.advances_received || 0, true)}
-          ${total('Jami majburiyatlar', b.liabilities.total)}
-          ${line('Boshlang\'ich qoldiq', b.equity.opening_balance || 0, true)}
-          ${line('Ustav kapitali', b.equity.paid_in_capital, true)}
-          ${line('Investitsiyalar', b.equity.investments || 0, true)}
-          ${line('Taqsimlanmagan foyda', b.equity.retained_earnings, true)}
-          ${total('Jami kapital', b.equity.total)}
-          ${total('JAMI MAJBURIYAT + KAPITAL', b.liabilities.total + b.equity.total)}
-        </tbody></table></div>
-      </div>
-    </div>
-
-    <div style="margin-top:16px;padding:12px 16px;background:${ok ? 'var(--success-bg)' : 'var(--danger-bg)'};
-      border-radius:var(--radius-md);font-size:12.5px;color:${ok ? 'var(--success-light)' : 'var(--danger-light)'}">
-      ${ok ? '✓ Balans tenglamasi to\'g\'ri: Aktivlar = Majburiyatlar + Kapital'
-           : '⚠️ Balans yopilmadi. Farq: ' + fmt(check) + '. Biror to\'lov hisobga bog\'lanmagan yoki yozuv to\'liq emas bo\'lishi mumkin.'}
-    </div>`;
-  setTimeout(() => animateCounts(wrap), 20);
-}
 
 // ══════════════════════════════════════════
 // SOLIQLAR

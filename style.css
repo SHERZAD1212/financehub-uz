@@ -1632,3 +1632,49 @@ tbody td { padding: 13px 18px; }
 .view.anim-enter .stats-grid > .stat-card:nth-child(5) { animation-delay: 0.22s; }
 .view.anim-enter .dashboard-grid { animation: cardUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards; }
 .view.anim-enter .recent-card { animation-delay: 0.28s; }
+
+/* ── Balans: moliyaviy hisobot ko'rinishi ── */
+.fs-ratios { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.fs-ratio { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; }
+.fs-ratio-label { font-size: 12px; color: var(--text-secondary); }
+.fs-ratio-value { font-size: 20px; font-weight: 700; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.fs-ratio-hint { font-size: 11px; color: var(--text-muted); }
+.fs-sheet { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 24px 28px; max-width: 980px; margin: 0 auto; }
+.fs-head { margin-bottom: 18px; }
+.fs-firm { font-size: 13px; color: var(--text-secondary); }
+.fs-title { font-size: 19px; font-weight: 700; margin: 2px 0; }
+.fs-sub { font-size: 12px; color: var(--text-muted); }
+.fs-table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.fs-table th { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-align: right; padding: 8px 10px; border-bottom: 2px solid var(--text-secondary); white-space: nowrap; }
+.fs-table th:first-child, .fs-table td:first-child { text-align: left; }
+.fs-table td { padding: 7px 10px; text-align: right; white-space: nowrap; }
+.fs-table td:first-child { white-space: normal; }
+.fs-section td { font-weight: 700; letter-spacing: .06em; font-size: 12px; padding-top: 20px; color: var(--accent); }
+.fs-group td { font-weight: 600; padding-top: 10px; }
+.fs-line td:first-child { padding-left: 24px; }
+.fs-line td { border-bottom: 1px solid var(--border); }
+.fs-open { cursor: pointer; }
+.fs-open:hover td, .fs-open:focus td { background: var(--bg-3); }
+.fs-more { font-size: 11px; color: var(--accent); margin-left: 6px; white-space: nowrap; }
+.fs-subtotal td { font-weight: 600; border-top: 1px solid var(--text-muted); }
+.fs-total td { font-weight: 700; border-top: 1px solid var(--text-secondary); background: var(--bg-3); }
+.fs-grand td { font-weight: 700; font-size: 14.5px; border-top: 2px solid var(--text-secondary); border-bottom: 4px double var(--text-secondary); }
+.fs-table .fs-prev { color: var(--text-secondary); }
+.fs-diff small { display: inline-block; min-width: 58px; font-size: 10.5px; color: var(--text-muted); }
+.fs-neg { color: var(--danger-light); }
+.fs-check { margin-top: 14px; font-size: 12px; }
+.fs-check.ok { color: var(--success-light); }
+.fs-check.bad { color: var(--danger-light); }
+.fs-note.warn { background: var(--danger-bg); color: var(--danger-light); border-radius: var(--radius-md); padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
+@media (max-width: 900px) { .fs-ratios { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) {
+  .fs-sheet { padding: 16px 10px; }
+  .fs-table { font-size: 12.5px; }
+  .fs-table .fs-prev, .fs-table .fs-diff { display: none; }
+}
+@media print {
+  #printArea .fs-sheet { border: 0; background: #fff; max-width: none; padding: 0; }
+  #printArea .fs-sheet, #printArea .fs-sheet * { color: #111 !important; background: transparent !important; }
+  #printArea .fs-more { display: none; }
+  #printArea .fs-table .fs-prev, #printArea .fs-table .fs-diff { display: table-cell; }
+}

@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
@@ -420,9 +420,11 @@
         <div class="section-toolbar">
           <div class="toolbar-left">
             <div class="range-field"><label>Sanaga:</label><input type="date" id="balansDate" onchange="renderBalans()"></div>
+            <div class="range-field"><label>Taqqoslash:</label><select id="balansCompare" onchange="renderBalans()"><option value="month">O'tgan oy oxiri</option><option value="year">O'tgan yil oxiri</option></select></div>
           </div>
           <div class="toolbar-right">
             <button class="btn btn-secondary" onclick="renderBalans()">Yangilash</button>
+            <button class="btn btn-secondary" onclick="printBalans()">Chop etish / PDF</button>
           </div>
         </div>
         <div id="balansWrap"></div>
@@ -540,7 +542,8 @@
 <script src="davr.js?v=19"></script>
 <script src="tarix.js?v=20"></script>
 <script src="balans_batafsil.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="balans.js?v=22"></script>
+<script src="app.js?v=22"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
