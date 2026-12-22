@@ -79,72 +79,46 @@ function balanceTable(b, p, asOf, compare) {
     <tbody>${body}</tbody></table>`;
 }
 
-// Koeffitsiyentlar: pastdagi ixcham qator
-function balanceRatios(b) {
-  const current = balanceSum(b, BALANCE_LAYOUT[0].groups[0]);
-  const shortDebt = balanceSum(b, BALANCE_LAYOUT[2].groups[1]);
-  const assets = balanceValue(b, 'assets', 'total');
-  const liquidity = shortDebt > 0 ? current / shortDebt : null;
-  const debtShare = assets > 0 ? balanceValue(b, 'liabilities', 'total') / assets * 100 : null;
-  const item = (level, label, value) => `<div class="bl-ratio ${level}"><span>${label}</span><strong>${value}</strong></div>`;
-  return `<div class="bl-ratios">
-    ${item(liquidity === null || liquidity >= 1.5 ? 'good' : liquidity >= 1 ? 'mid' : 'bad', 'Qarzni to\'lay olish', liquidity === null ? 'qarz yo\'q' : liquidity.toFixed(1) + '×')}
-    ${item(current - shortDebt >= 0 ? 'good' : 'bad', 'Erkin aylanma mablag\'', fmt(current - shortDebt))}
-    ${debtShare === null ? '' : item(debtShare <= 50 ? 'good' : debtShare <= 75 ? 'mid' : 'bad', 'Qarz ulushi', debtShare.toFixed(0) + '%')}
-  </div>`;
-}
-
-// O'zgarish belgisi. Majburiyatda o'sish yomon, shuning uchun rang teskari.
-function balanceDelta(cur, prev, inverse) {
-  const diff = Math.round(cur - prev);
-  if (!diff) return '';
-  const good = inverse ? diff < 0 : diff > 0;
-  return `<span class="bl-delta ${good ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff).toLocaleString('ru-RU')}</span>`;
-}
-
-const BALANCE_COLORS = {
-  assets: ['#0F9D63', '#2F80ED', '#7C5CDB', '#12A5B8', '#8BB828', '#5B6B8C'],
-  liabilities: ['#E8920C', '#E5563C', '#D9457A', '#B7791F', '#C2410C'],
-  equity: ['#2F80ED', '#12A5B8', '#7C5CDB', '#5B6B8C']
+// Oddiy tildagi nomlar: buxgalter bo'lmagan odam ham tushunsin
+const PLAIN_NAMES = {
+  cash: 'Qo\'ldagi va bankdagi pul', in_transit: 'Yo\'lda kelayotgan pul', receivables: 'Mijozlar bizga berishi kerak',
+  advances_paid: 'Oldindan to\'lab qo\'yganimiz', loan_receivable: 'Qarzga berganimiz', fixed_assets_net: 'Texnika va mulkimiz',
+  payables: 'Xizmat va tovar uchun to\'lashimiz kerak', tax_payable: 'Soliq', advances_received: 'Mijozlar oldindan bergan pul',
+  loan_payable: 'Qarzga olganimiz', credit_payable: 'Bank krediti'
 };
-let balanceCharts = [];
 
-// Bo'lim qatorlari: rang, qiymat va o'tgan davr qiymati
-function balanceItems(sectionKey, b, p) {
-  const section = BALANCE_LAYOUT.find(x => x.totalKey === sectionKey);
-  return section.groups.flatMap(g => g.lines)
-    .filter(([, s, k]) => Math.round(balanceValue(b, s, k)) || Math.round(balanceValue(p, s, k)))
-    .map(([label, s, k, debt], i) => ({ label, debt, value: balanceValue(b, s, k), prev: balanceValue(p, s, k),
-      color: BALANCE_COLORS[sectionKey][i % BALANCE_COLORS[sectionKey].length] }));
+function plainMoney(v) {
+  return (v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('ru-RU') + ' so\'m';
 }
 
-function balanceRows(items, asOf, inverse) {
-  return items.map(it => {
-    const attrs = it.debt ? `class="bl-row click" role="button" tabindex="0" onclick="openDebtModal('${it.debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : 'class="bl-row"';
-    return `<div ${attrs}><i style="background:${it.value < 0 ? '#D64545' : it.color}"></i>
-      <span>${it.label}${it.debt ? ' <u>kimlar ›</u>' : ''}</span>
-      <div><strong class="${it.value < 0 ? 'neg' : ''}">${it.value < 0 ? '−' : ''}${Math.abs(Math.round(it.value)).toLocaleString('ru-RU')}</strong>${balanceDelta(it.value, it.prev, inverse)}</div></div>`;
-  }).join('');
+function plainBlock(number, cls, title, b, section, totalLabel, asOf) {
+  const rows = BALANCE_LAYOUT.find(x => x.totalKey === section).groups.flatMap(g => g.lines)
+    .filter(([, s, k]) => Math.round(balanceValue(b, s, k)))
+    .map(([, s, k, debt]) => {
+      const v = balanceValue(b, s, k);
+      const attrs = debt ? `class="sd-row click" role="button" tabindex="0" onclick="openDebtModal('${debt}', '${asOf}')" onkeydown="if(event.key==='Enter')this.click()"` : 'class="sd-row"';
+      return `<div ${attrs}><span>${PLAIN_NAMES[k]}${debt ? ' <u>kimlar?</u>' : ''}</span><strong class="${v < 0 ? 'neg' : ''}">${plainMoney(v)}</strong></div>`;
+    }).join('');
+  return `<section class="sd-block ${cls}">
+    <h3><b>${number}</b>${title}</h3>
+    ${rows || '<div class="sd-row"><span>Hech narsa yo\'q</span><strong>0 so\'m</strong></div>'}
+    <div class="sd-row sd-total"><span>${totalLabel}</span><strong>${plainMoney(balanceValue(b, section, 'total'))}</strong></div>
+  </section>`;
 }
 
-function balanceColumn(title, total, prevTotal, chartId, hasSlices, body) {
-  return `<div class="bl-col">
-    <div class="bl-col-head"><h3>${title}</h3><div><strong>${total < 0 ? '−' : ''}${fmt(total).replace('−', '')}</strong>${balanceDelta(total, prevTotal)}</div></div>
-    <div class="bl-donut">${hasSlices ? `<canvas id="${chartId}"></canvas>` : '<div class="db-empty">Diagramma uchun musbat summa yo\'q</div>'}</div>
-    ${body || '<div class="db-empty">Hozircha yozuv yo\'q</div>'}
-  </div>`;
-}
-
-function drawDonut(id, items) {
-  const canvas = document.getElementById(id);
-  if (!canvas) return;
-  const sum = items.reduce((s, x) => s + x.value, 0);
-  balanceCharts.push(new Chart(canvas, {
-    type: 'doughnut',
-    data: { labels: items.map(x => x.label), datasets: [{ data: items.map(x => x.value), backgroundColor: items.map(x => x.color), borderColor: '#FFFFFF', borderWidth: 3 }] },
-    options: { responsive: true, maintainAspectRatio: false, cutout: '66%',
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${fmt(c.raw)} (${(c.raw / sum * 100).toFixed(0)}%)` } } } }
-  }));
+// Eng muhim xulosalar, oddiy gap bilan
+function plainAdvice(b, p) {
+  const list = [];
+  const cash = balanceValue(b, 'assets', 'cash');
+  const owed = balanceValue(b, 'assets', 'receivables');
+  const debt = balanceValue(b, 'liabilities', 'total');
+  if (cash < 0) list.push(['bad', 'Pul hisobi minusda. Bunday bo\'lmasligi kerak: boshlang\'ich pulni kiritish esdan chiqqan yoki biror yozuv xato.']);
+  else if (cash < debt) list.push(['mid', 'Hozirgi pul hamma qarzni to\'lashga yetmaydi.']);
+  else if (debt > 0) list.push(['good', 'Hozirgi pul hamma qarzni to\'lashga yetadi.']);
+  if (owed > 0 && owed > cash) list.push(['mid', `Pulingizning katta qismi mijozlarda: ${plainMoney(owed)}. Shuni undirish kerak.`]);
+  const change = Math.round(balanceValue(b, 'equity', 'total') - balanceValue(p, 'equity', 'total'));
+  if (change) list.push([change > 0 ? 'good' : 'bad', `Taqqoslangan sanadan beri o'zingizniki ${plainMoney(Math.abs(change))}ga ${change > 0 ? 'ko\'paydi' : 'kamaydi'}.`]);
+  return list.map(([level, text]) => `<li class="${level}">${text}</li>`).join('');
 }
 
 function balanceEmpty(asOf) {
@@ -181,31 +155,19 @@ async function renderBalans() {
   const check = Number(b.balance_check) || 0;
   const ok = Math.abs(check) < 1;
   const cash = balanceValue(b, 'assets', 'cash');
-  const assets = balanceItems('assets', b, p);
-  const debts = balanceItems('liabilities', b, p);
-  const own = balanceItems('equity', b, p);
-  // doira diagrammaga faqat musbat summalar tushadi
-  const assetSlices = assets.filter(x => x.value > 0);
-  const sourceSlices = debts.concat(own).filter(x => x.value > 0);
-  const total = (x, key) => balanceValue(x, key, 'total');
-
-  balanceCharts.forEach(c => c.destroy());
-  balanceCharts = [];
-  const group = (title, rows) => rows ? `<div class="bl-group">${title}</div>${rows}` : '';
-
+  const own = balanceValue(b, 'equity', 'total');
   wrap.innerHTML = `
-    <div class="bl-board">
-      <div class="bl-top">
-        <div><strong>${escHtml(firm ? firm.name : '')}</strong> · balans, ${formatDate(asOf)} holatiga <small>so'mda, o'zgarish: ${formatDate(compare)} ga nisbatan</small></div>
-        <div class="bl-status ${ok ? 'ok' : 'bad'}">${ok ? '✓ Balans teng' : '⚠️ Farq: ' + fmt(check)}</div>
-      </div>
-      ${cash < 0 ? `<div class="bl-warn">⚠️ Pul qoldig'i manfiy (${fmt(cash)}): boshlang'ich qoldiqlarni tekshiring.</div>` : ''}
-      <div class="bl-cols">
-        ${balanceColumn('Aktivlar', total(b, 'assets'), total(p, 'assets'), 'blAssets', assetSlices.length, balanceRows(assets, asOf))}
-        ${balanceColumn('Qarz va kapital', total(b, 'liabilities') + total(b, 'equity'), total(p, 'liabilities') + total(p, 'equity'), 'blSources', sourceSlices.length,
-          group(`Majburiyatlar · ${fmt(total(b, 'liabilities'))}`, balanceRows(debts, asOf, true)) + group(`Kapital · ${fmt(total(b, 'equity'))}`, balanceRows(own, asOf)))}
-      </div>
-      ${balanceRatios(b)}
+    <div class="sd">
+      <div class="sd-head"><strong>${escHtml(firm ? firm.name : '')}</strong><span>${formatDate(asOf)} kungi holat</span></div>
+      <ul class="sd-advice">${plainAdvice(b, p)}</ul>
+      ${ok ? '' : `<div class="sd-error">⚠️ Hisob yopilmadi, farq: ${plainMoney(check)}. Buxgalterga ko'rsating.</div>`}
+      ${plainBlock(1, 'a', 'Bizda nima bor', b, 'assets', 'Hammasi bo\'lib bizda', asOf)}
+      ${plainBlock(2, 'l', 'Kimga qancha qarzdormiz', b, 'liabilities', 'Jami qarzimiz', asOf)}
+      <section class="sd-result">
+        <h3><b>3</b>Qarzlarni ayirsak, o'zimizga qoladi</h3>
+        <strong class="${own < 0 ? 'neg' : ''}">${plainMoney(own)}</strong>
+        <span>${plainMoney(balanceValue(b, 'assets', 'total'))} − ${plainMoney(balanceValue(b, 'liabilities', 'total'))}</span>
+      </section>
     </div>
     <div class="bl-print"><div class="fs-sheet">
       <div class="fs-head">
@@ -215,8 +177,6 @@ async function renderBalans() {
       </div>
       ${balanceTable(b, p, asOf, compare)}
     </div></div>`;
-  drawDonut('blAssets', assetSlices);
-  drawDonut('blSources', sourceSlices);
 }
 
 function printBalans() {
