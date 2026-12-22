@@ -213,13 +213,124 @@ function revenueByClient(from, to) {
   return Object.entries(sums).sort((a, b) => b[1] - a[1]);
 }
 
+// ── Shablonlar ──
+function plTemplate() { return document.getElementById('plTemplate').value; }
+
+function setPLTemplate(value) {
+  localStorage.setItem('plTemplate', value);
+  renderPL();
+}
+
+const plMoney = v => (v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString('ru-RU');
+
+function plDelta(cur, prev, inverse) {
+  const diff = Math.round(cur - prev);
+  if (!diff) return '';
+  return `<span class="bl-delta ${(inverse ? diff < 0 : diff > 0) ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${plMoney(Math.abs(diff))}</span>`;
+}
+
+// Sodda: topdik, sarfladik, qoldi
+function plSimple(m) {
+  const prevOf = find => (m.rows.find(find) || {}).prev || 0;
+  const q = m.prevLabel ? { revenue: prevOf(r => r.label === 'Jami daromad'), netProfit: prevOf(r => r.cls === 'fs-grand') } : null;
+  const revenue = m.p.revenue, profit = m.p.netProfit, spent = revenue - profit;
+  const tile = (cls, label, value, delta) => `<div class="bx-tile ${cls}"><span>${label}</span>
+    <strong class="${value < 0 ? 'neg' : ''}">${plMoney(value)} so'm</strong>${delta}</div>`;
+  const bars = (items, total, color) => {
+    const max = Math.max(1, ...items.map(x => Math.abs(x.value)));
+    return items.map(x => `<div class="pt-bar${x.index === undefined ? '' : ' click'}"${x.index === undefined ? '' : ` role="button" tabindex="0" onclick="openPLDetail(${x.index})" onkeydown="if(event.key==='Enter')this.click()"`}>
+      <div><span>${escHtml(x.name)}</span><span><b>${plMoney(x.value)}</b> <small>${total > 0 ? (x.value / total * 100).toFixed(0) + '%' : ''}</small></span></div>
+      <i><em style="width:${(Math.abs(x.value) / max * 100).toFixed(1)}%;background:${color}"></em></i></div>`).join('') || '<div class="db-empty">Bu davrda yozuv yo\'q</div>';
+  };
+  const income = revenueByClient(m.from, m.to).map(([name, value]) => ({ name, value }));
+  const costs = m.rows.map((r, index) => ({ r, index }))
+    .filter(({ r }) => r.cls === 'fs-line' && r.detail !== 'revenue' && r.cur < 0)
+    .map(({ r, index }) => ({ name: r.label, value: -r.cur, index: r.detail ? index : undefined }))
+    .sort((a, b) => b.value - a.value);
+  const sentence = revenue > 0
+    ? (profit >= 0 ? `Har 100 so'm daromaddan <b>${Math.round(profit / revenue * 100)} so'm</b> foyda qoldi.`
+      : `Har 100 so'm daromadga <b>${Math.round(spent / revenue * 100)} so'm</b> sarflandi, ya'ni zarar.`)
+    : 'Bu davrda daromad yozilmagan.';
+  return `<div class="bx-tiles">
+      ${tile('', 'Topdik (daromad)', revenue, q ? plDelta(revenue, q.revenue) : '')}
+      ${tile('', 'Sarfladik (barcha xarajat)', spent, q ? plDelta(spent, q.revenue - q.netProfit, true) : '')}
+      ${tile('main', profit >= 0 ? 'Sof foyda' : 'Zarar', profit, q ? plDelta(profit, q.netProfit) : '')}
+    </div>
+    <div class="bx-note">${escHtml(m.period)}${m.prevLabel ? ' · o\'zgarish ' + escHtml(m.prevLabel) + ' ga nisbatan' : ''}</div>
+    <div class="pt-say ${profit >= 0 ? '' : 'bad'}">${sentence}</div>
+    <div class="pt-cols">
+      <section class="bx-panel"><h3>Pul qayerdan keldi</h3>${bars(income, revenue, 'var(--accent)')}</section>
+      <section class="bx-panel"><h3>Nimaga sarfladik</h3>${bars(costs, spent, 'var(--warning)')}</section>
+    </div>
+    <div class="bl-print">${plSheet(m)}</div>`;
+}
+
+function plSheetHead(m, title) {
+  const firm = state.firms.find(f => f.id === activeFirmId);
+  return `<div class="fs-head"><div class="fs-firm">${escHtml(firm ? firm.name : '')}</div><div class="fs-title">${title}</div>
+    <div class="fs-sub">${escHtml(m.period)} · so'mda · qavs ichidagi raqam manfiy</div></div>`;
+}
+
+// Tahlil: har bir modda daromadning necha foizi
+function plAnalysis(m) {
+  const hasPrev = !!m.prevLabel;
+  const base = m.rows.find(r => r.label === 'Jami daromad') || {};
+  const pct = (v, total) => total > 0 ? (v / total * 100).toFixed(1) + '%' : '—';
+  const body = m.rows.map((r, i) => {
+    if (!r.pick) return `<tr class="${r.cls}"><td colspan="${hasPrev ? 6 : 3}">${escHtml(r.label)}</td></tr>`;
+    const click = r.detail ? ` fs-open" tabindex="0" onclick="openPLDetail(${i})" onkeydown="if(event.key==='Enter')this.click()` : '';
+    return `<tr class="${r.cls}${click}"><td>${escHtml(r.label)}</td><td>${balanceNumber(r.cur)}</td><td>${pct(r.cur, base.cur)}</td>${hasPrev
+      ? `<td class="fs-prev">${balanceNumber(r.prev)}</td><td class="fs-prev">${pct(r.prev, base.prev)}</td><td class="fs-diff">${balanceNumber(r.cur - r.prev)}</td>` : ''}</tr>`;
+  }).join('');
+  return `<div class="fs-sheet fs-wide">${plSheetHead(m, 'Foyda va zarar tahlili')}
+    <div class="fs-scroll"><table class="fs-table"><thead><tr><th>Modda</th><th>Summa</th><th>Daromadga %</th>${hasPrev
+      ? `<th class="fs-prev">${escHtml(m.prevLabel)}</th><th class="fs-prev">%</th><th class="fs-diff">O'zgarish</th>` : ''}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+}
+
+// Reja va fakt: xarajatlar Byudjet bo'limidagi limitlar bilan solishtiriladi
+function plBudget(m) {
+  const plan = {};
+  state.budgets.forEach(b => {
+    if (b.firmId === activeFirmId && (!m.from || b.month >= m.from) && b.month <= (m.to || currentMonth()))
+      plan[b.category] = (plan[b.category] || 0) + b.limit;
+  });
+  if (!Object.keys(plan).length) return `<div class="bl-empty"><h3>Bu davr uchun reja kiritilmagan</h3>
+    <p>Byudjet bo'limida xarajat turlariga oylik limit qo'ying, shunda reja va haqiqiy xarajat solishtiriladi.</p>
+    <button class="btn btn-primary" onclick="showView('byudjet')">Byudjetga o'tish</button></div>`;
+  const fact = {};
+  Object.entries(m.p.lines).forEach(([section, lines]) => {
+    if (section !== 'revenue') Object.entries(lines).forEach(([name, v]) => { fact[name] = (fact[name] || 0) + v; });
+  });
+  const row = (cls, label, planned, spent) => {
+    const used = planned > 0 ? spent / planned * 100 : null;
+    const level = used === null ? '' : used > 100 ? 'bad' : used > 85 ? 'mid' : 'good';
+    return `<tr class="${cls}"><td>${escHtml(label)}</td><td>${balanceNumber(planned)}</td><td>${balanceNumber(spent)}</td>
+      <td class="fs-prev">${balanceNumber(planned - spent)}</td><td><span class="pt-used ${level}">${used === null ? 'rejasiz' : used.toFixed(0) + '%'}</span></td></tr>`;
+  };
+  const names = [...new Set(Object.keys(plan).concat(Object.keys(fact)))].sort((a, b) => (fact[b] || 0) - (fact[a] || 0));
+  const sum = x => names.reduce((s, n) => s + (x[n] || 0), 0);
+  return `<div class="fs-sheet">${plSheetHead(m, 'Xarajatlar: reja va fakt')}
+    <div class="fs-scroll"><table class="fs-table"><thead><tr><th>Xarajat turi</th><th>Reja</th><th>Fakt</th><th class="fs-prev">Qoldi</th><th>Bajarildi</th></tr></thead>
+    <tbody>${names.map(n => row('fs-line', n, plan[n] || 0, fact[n] || 0)).join('')}${row('fs-grand', 'Jami', sum(plan), sum(fact))}</tbody></table></div></div>`;
+}
+
 function renderPL() {
   defaultPeriod('plMonthFrom', 'plMonthTo');
+  const select = document.getElementById('plTemplate');
+  if (!select.dataset.ready) { select.dataset.ready = '1'; select.value = localStorage.getItem('plTemplate') || 'simple'; }
+  if (!select.value) select.value = 'simple';
+  const template = plTemplate();
+  // "Oyma-oy" faqat rasmiy shablonda; reja-faktda taqqoslash yo'q
+  const compare = document.getElementById('plCompare');
+  compare.querySelector('option[value="months"]').disabled = template !== 'official';
+  if (template !== 'official' && compare.value === 'months') compare.value = 'prev';
+  compare.closest('.range-field').style.display = template === 'budget' ? 'none' : '';
   const m = plModel();
   plShown = m;
   const cards = document.getElementById('plCards'), wrap = document.getElementById('plWrap');
   if (plChartInstance) { plChartInstance.destroy(); plChartInstance = null; }
   if (m.empty) { cards.innerHTML = ''; wrap.innerHTML = emptyState('📑', 'Ma\'lumot yo\'q', 'Tanlangan davr uchun operatsiya topilmadi'); return; }
+  const official = template === 'official';
   const margin = v => m.p.revenue > 0 ? (v / m.p.revenue * 100).toFixed(1) + '%' : '—';
   cards.innerHTML = ratioCards([
     ['Yalpi marja', margin(m.p.grossProfit), 'Yalpi foyda ÷ daromad'],
@@ -227,6 +338,7 @@ function renderPL() {
     ['Sof marja', margin(m.p.netProfit), 'Sof foyda ÷ daromad'],
     ['EBITDA marja', margin(m.p.ebitda), 'Amortizatsiyagacha']
   ]);
+  if (template === 'simple' || template === 'budget') cards.innerHTML = '';
 
   const clients = revenueByClient(m.from, m.to);
   const clientTotal = clients.reduce((s, c) => s + c[1], 0);
@@ -236,16 +348,18 @@ function renderPL() {
   let months = plMonths(m.from, m.to);
   months = months.slice(Math.max(0, months.findIndex(k => !computePL(k, k).empty)));
 
-  wrap.innerHTML = plSheet(m) + `
+  const view = { simple: plSimple, analysis: plAnalysis, budget: plBudget }[template] || plSheet;
+  wrap.innerHTML = view(m) + (template === 'budget' ? '' : `
     <div class="pl-extra">
       <div class="chart-card"><div class="chart-card-header"><h3>Oylar bo'yicha natija</h3></div><div class="chart-wrap"><canvas id="plChart"></canvas></div></div>
-      <div class="chart-card db-box"><h3>Daromad mijozlar bo'yicha</h3>
+      ${!official ? '' : `<div class="chart-card db-box"><h3>Daromad mijozlar bo'yicha</h3>
         ${top.length ? `<table class="fs-table"><tbody>${top.map(([name, v]) => `<tr class="fs-line"><td>${escHtml(name)}</td>
           <td>${balanceNumber(v)}</td><td class="fs-prev">${clientTotal > 0 ? (v / clientTotal * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('')}</tbody></table>`
           : '<div class="db-empty">Bu davrda daromad yo\'q</div>'}
         ${clients.length > 1 && clientTotal > 0 && clients[0][1] / clientTotal > 0.5 ? '<div class="db-note">⚠️ Daromadning yarmidan ko\'pi bitta manbadan.</div>' : ''}
-      </div>
-    </div>`;
+      </div>`}
+    </div>`);
+  if (template === 'budget') return;
 
   const list = months.map(k => computePL(k, k));
   const tc = chartColors();
