@@ -289,25 +289,6 @@ function skeletonRows(n = 5) {
   return Array(n).fill('<div class="skeleton skeleton-row"></div>').join('');
 }
 
-// Mini trend chizig'i (sparkline) — kartalar uchun
-function sparklineSVG(values, color) {
-  const w = 78, h = 30, pad = 4;
-  const vals = (values && values.length) ? values : [0, 0];
-  const max = Math.max(...vals), min = Math.min(...vals);
-  const range = (max - min) || 1;
-  const n = vals.length;
-  const pts = vals.map((v, i) => {
-    const x = pad + (w - 2 * pad) * (n > 1 ? i / (n - 1) : 0.5);
-    const y = pad + (h - 2 * pad) * (1 - (v - min) / range);
-    return [x, y];
-  });
-  const poly = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const last = pts[pts.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" fill="none" preserveAspectRatio="none">
-    <polyline points="${poly}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
-}
-
 // ── Tema (light / dark) ──
 function applyTheme(theme) {
   if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
@@ -2187,59 +2168,6 @@ function getLastNMonths(n) {
     out.push(localDate(d).slice(0, 7));
   }
   return out;
-}
-
-function renderDashboard() {
-  const pays = firmPayments();
-  const items = cashItems();
-  const monthNow = currentMonth();
-  const inOf = m => items.filter(x => monthOf(x.date) === m).reduce((s, x) => s + Math.max(x.amount, 0), 0);
-  const outOf = m => items.filter(x => monthOf(x.date) === m).reduce((s, x) => s + Math.max(-x.amount, 0), 0);
-  const monthIn = inOf(monthNow);
-  const monthOut = outOf(monthNow);
-
-  const open = firmOperations().filter(o => o.status !== 'paid');
-  const debitor = open.filter(o => (catById(o.categoryId) || {}).type === 'revenue')
-    .reduce((s, o) => s + (o.amount - o.paidAmount), 0);
-
-  // Sparkline uchun so'nggi 6 oy trendi
-  const m6 = getLastNMonths(6);
-  const incArr = m6.map(inOf);
-  const expArr = m6.map(outOf);
-  let cum = 0; const balArr = m6.map((_, i) => (cum += incArr[i] - expArr[i]));
-
-  document.getElementById('dashboardCards').innerHTML = `
-    <div class="stat-card accent"><div class="stat-icon accent">💰</div>
-      <div class="stat-label">Kassa qoldig'i</div><div class="stat-value">${fmt(totalCash())}</div>
-      ${sparklineSVG(balArr, 'rgba(255,255,255,0.85)')}</div>
-    <div class="stat-card success"><div class="stat-icon success">↑</div>
-      <div class="stat-label">Shu oy kirim</div><div class="stat-value">${fmt(monthIn)}</div>
-      ${sparklineSVG(incArr, 'var(--success)')}</div>
-    <div class="stat-card danger"><div class="stat-icon danger">↓</div>
-      <div class="stat-label">Shu oy chiqim</div><div class="stat-value">${fmt(monthOut)}</div>
-      ${sparklineSVG(expArr, 'var(--danger)')}</div>
-    <div class="stat-card warning"><div class="stat-icon warning">📥</div>
-      <div class="stat-label">Debitor qarzi</div><div class="stat-value">${fmt(debitor)}</div></div>`;
-
-  const recent = [...pays].sort((a, b) => (b.paymentDate || '').localeCompare(a.paymentDate || '')).slice(0, 6);
-  document.getElementById('recentTransactions').innerHTML = recent.length ? `
-    <div class="table-wrap"><table>
-      <thead><tr><th>Kategoriya</th><th>Hisob</th><th style="text-align:right">Summa</th></tr></thead>
-      <tbody>${recent.map(p => {
-        const cat = paymentCategory(p);
-        const op = opById(p.operationId);
-        const who = (op && contragentName(op.contragentId)) || (cat ? cat.name : '—');
-        return `<tr>
-          <td><div class="tx-party"><div class="tx-av">${escHtml(avatarInitials(who))}</div>
-            <div><div class="tx-nm">${escHtml(cat ? cat.name : '—')}</div>
-            <div class="tx-mt">${formatDate(p.paymentDate)}${op && contragentName(op.contragentId) ? ' · ' + escHtml(contragentName(op.contragentId)) : ''}</div></div></div></td>
-          <td>${escHtml((accById(p.accountId) || {}).name || '—')}</td>
-          <td style="text-align:right">${fmtSign(paymentSigned(p))}</td></tr>`;
-      }).join('')}</tbody></table></div>`
-    : emptyState('💳', 'Hali to\'lov yo\'q', 'Kassa bo\'limidan birinchi kirim yoki chiqimni qo\'shing — dashboard jonlanadi');
-
-  updateChart();
-  updateCategoryChart();
 }
 
 function updateChart() {
