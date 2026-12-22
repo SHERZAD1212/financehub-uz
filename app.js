@@ -78,6 +78,7 @@ const PAGE_TITLES = {
   pl: 'P&L Hisobot',
   balans: 'Balans',
   moliyalash: 'Qarz va kapital',
+  davr: 'Davrni yopish',
   soliqlar: 'Soliqlar',
   hisobotlar: 'Hisobot muddatlari',
   kategoriyalar: 'Kategoriyalar',
@@ -448,7 +449,8 @@ async function loadState() {
   ]);
   const moneyR = await Promise.all(MONEY_TABLES.map(t => sb.from(t).select('*')));
 
-  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, ...moneyR].find(r => r.error);
+  const lockR = await sb.from('period_locks').select('*');
+  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, lockR, ...moneyR].find(r => r.error);
   if (firstErr) throw new Error(firstErr.error.message);
 
   state = {
@@ -462,6 +464,7 @@ async function loadState() {
     assets: (faR.data || []).map(mapAsset),
     budgets: (budR.data || []).map(mapBudget),
     reports: (repR.data || []).map(mapReport),
+    locks: lockR.data || [],
     money: Object.fromEntries(MONEY_TABLES.map((t, i) => [t, moneyR[i].data || []]))
   };
 
@@ -2748,6 +2751,7 @@ function renderAll() {
     case 'pl': renderPL(); break;
     case 'balans': renderBalans(); break;
     case 'moliyalash': renderMoliyalash(); break;
+    case 'davr': renderDavr(); break;
     case 'soliqlar': renderSoliqlar(); break;
     case 'hisobotlar': renderReports(); ensureUpcomingReports(); break;
     case 'kategoriyalar': renderKategoriyalar(); break;

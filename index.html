@@ -179,6 +179,10 @@
 
       <div class="nav-group">
         <div class="nav-group-label">Sozlamalar</div>
+        <a class="nav-item" data-view="davr" onclick="showView('davr')">
+          <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+          <span class="nav-label">Davrni yopish</span>
+        </a>
         <a class="nav-item" data-view="kategoriyalar" onclick="showView('kategoriyalar')">
           <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
           <span class="nav-label">Kategoriyalar</span>
@@ -338,6 +342,12 @@
       <section class="view" id="view-moliyalash">
         <div class="source-hint">Qarz, kredit, kapital, dividend va asosiy vositalar daromad yoki xarajat emas: ular Kassa qoldig'i, Cash Flow va Balansga tushadi.</div>
         <div id="moliyalashWrap"></div>
+      </section>
+
+      <!-- DAVRNI YOPISH -->
+      <section class="view" id="view-davr">
+        <div class="source-hint">🔒 Yopilgan oyning yozuvlarini qo'shib, o'zgartirib yoki o'chirib bo'lmaydi. Xato topilsa, buxgalter oyni qayta ochadi.</div>
+        <div id="davrWrap"></div>
       </section>
 
       <!-- BYUDJET -->
@@ -517,7 +527,8 @@
 <div id="printArea" style="display:none;"></div>
 
 <script src="kapital.js?v=17"></script>
-<script src="app.js?v=18"></script>
+<script src="davr.js?v=19"></script>
+<script src="app.js?v=19"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
