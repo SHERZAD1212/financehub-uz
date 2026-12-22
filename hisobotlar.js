@@ -77,21 +77,30 @@ function ratioCards(cards) {
 }
 
 // ── Foyda va zarar ──
-function plModel() {
-  const { from, to } = plRange();
-  const other = comparePeriod(from, to, document.getElementById('plCompare').value);
-  const p = computePL(from, to);
-  const q = other ? computePL(other.from, other.to) : null;
+let plChartInstance = null, plShown = null;
+
+// Davrdagi oylar (ko'pi bilan oxirgi 12 tasi)
+function plMonths(from, to) {
+  const end = to || currentMonth();
+  let start = from;
+  if (!start) start = firmOperations().reduce((m, o) => (o.accrualDate && monthOf(o.accrualDate) < m ? monthOf(o.accrualDate) : m), end);
+  const out = [];
+  for (let m = start; m <= end; m = addMonths(m, 1)) out.push(m);
+  return out.slice(-12);
+}
+
+// Qatorlar tuzilishi: har qatorda qiymatni davr hisobidan oladigan pick() bor
+function plRows(periods) {
   const rows = [];
-  const row = (cls, label, pick) => rows.push({ cls, label, cur: pick(p), prev: q ? pick(q) : 0 });
+  const row = (cls, label, pick, detail) => rows.push({ cls, label, pick, detail });
   const head = (cls, label) => rows.push({ cls, label });
+  const has = pick => periods.some(x => Math.round(pick(x)));
   const lines = (section, sign) => {
-    const names = new Set(Object.keys(p.lines[section] || {}).concat(Object.keys((q && q.lines[section]) || {})));
+    const names = new Set(periods.flatMap(x => Object.keys(x.lines[section] || {})));
     [...names].map(name => ({ name, value: x => sign * ((x.lines[section] || {})[name] || 0) }))
-      .sort((a, b) => Math.abs(b.value(p)) - Math.abs(a.value(p)))
-      .forEach(l => row('fs-line', l.name, l.value));
+      .sort((a, b) => Math.abs(b.value(periods[0])) - Math.abs(a.value(periods[0])))
+      .forEach(l => row('fs-line', l.name, l.value, section));
   };
-  const has = pick => Math.round(pick(p)) || (q && Math.round(pick(q)));
 
   head('fs-section', 'OPERATSION FAOLIYAT');
   head('fs-group', 'Daromad'); lines('revenue', 1); row('fs-subtotal', 'Jami daromad', x => x.revenue);
@@ -109,16 +118,107 @@ function plModel() {
   row('fs-total', 'Soliqqacha foyda', x => x.ebt);
   if (has(x => x.tax)) { head('fs-section', 'SOLIQLAR'); lines('tax', -1); }
   row('fs-grand', 'Davr sof foydasi (zarari)', x => x.netProfit);
+  return rows;
+}
 
-  return { p, rows, empty: p.empty && (!q || q.empty), title: 'Foyda yoki zarar hisoboti (P&L)', basis: 'hisoblash usuli',
-    period: plPeriodLabel(from, to), curLabel: 'Joriy davr', prevLabel: q ? plPeriodLabel(other.from, other.to) : '',
+function plModel() {
+  const { from, to } = plRange();
+  const mode = document.getElementById('plCompare').value;
+  const p = computePL(from, to);
+  const base = { p, from, to, title: 'Foyda yoki zarar hisoboti (P&L)', basis: 'hisoblash usuli',
+    period: plPeriodLabel(from, to), curLabel: 'Joriy davr',
     footer: `<div class="fs-check">Qo'shimcha ko'rsatkich: EBITDA = ${fmt(p.ebitda)}</div>` };
+
+  if (mode === 'months') {
+    let months = plMonths(from, to);
+    let list = months.map(m => computePL(m, m));
+    // boshidagi bo'sh oylar ko'rsatilmaydi, aks holda jadval chiziqchalardan boshlanadi
+    const first = Math.max(0, list.findIndex(x => !x.empty));
+    months = months.slice(first); list = list.slice(first);
+    const total = computePL(months[0], months[months.length - 1]);
+    const all = [total].concat(list);
+    return { ...base, p: total, from: months[0], to: months[months.length - 1], months, prevLabel: '',
+      period: plPeriodLabel(months[0], months[months.length - 1]), empty: total.empty,
+      footer: `<div class="fs-check">Qo'shimcha ko'rsatkich: EBITDA = ${fmt(total.ebitda)}</div>`,
+      rows: plRows(all).map(r => r.pick ? { ...r, values: list.map(r.pick), cur: r.pick(total), prev: 0 } : r) };
+  }
+
+  const other = comparePeriod(from, to, mode);
+  const q = other ? computePL(other.from, other.to) : null;
+  return { ...base, months: null, prevLabel: q ? plPeriodLabel(other.from, other.to) : '', empty: p.empty && (!q || q.empty),
+    rows: plRows(q ? [p, q] : [p]).map(r => r.pick ? { ...r, cur: r.pick(p), prev: q ? r.pick(q) : 0 } : r) };
+}
+
+// Bosilsa operatsiyalar ro'yxati ochiladi
+function plRowHtml(r, i, hasPrev) {
+  const html = statementRow(r, hasPrev);
+  return r.detail ? html.replace('<tr class="fs-line"', `<tr class="fs-line fs-open" tabindex="0" onclick="openPLDetail(${i})" onkeydown="if(event.key==='Enter')this.click()"`) : html;
+}
+
+function plSheet(m) {
+  const firm = state.firms.find(f => f.id === activeFirmId);
+  const hasPrev = !!m.prevLabel;
+  const headCells = m.months
+    ? m.months.map(k => `<th>${monthLabel(k)}</th>`).join('') + '<th>Jami</th>'
+    : `<th>${m.curLabel}</th>${hasPrev ? `<th class="fs-prev">${escHtml(m.prevLabel)}</th><th class="fs-diff">O'zgarish</th>` : ''}`;
+  const body = m.rows.map((r, i) => {
+    if (!m.months) return plRowHtml(r, i, hasPrev);
+    if (!r.pick) return `<tr class="${r.cls}"><td colspan="${m.months.length + 2}">${escHtml(r.label)}</td></tr>`;
+    const click = r.detail ? ` fs-open" tabindex="0" onclick="openPLDetail(${i})" onkeydown="if(event.key==='Enter')this.click()` : '';
+    return `<tr class="${r.cls}${click}"><td>${escHtml(r.label)}</td>${r.values.map(v => `<td>${balanceNumber(v)}</td>`).join('')}<td><strong>${balanceNumber(r.cur)}</strong></td></tr>`;
+  }).join('');
+  return `<div class="fs-sheet ${m.months ? 'fs-wide' : ''}">
+    <div class="fs-head">
+      <div class="fs-firm">${escHtml(firm ? firm.name : '')}</div>
+      <div class="fs-title">${m.title}</div>
+      <div class="fs-sub">${escHtml(m.period)} · so'mda · qavs ichidagi raqam manfiy · ${m.basis} · qatorni bossangiz tafsiloti ochiladi</div>
+    </div>
+    <div class="fs-scroll"><table class="fs-table"><thead><tr><th>Modda</th>${headCells}</tr></thead><tbody>${body}</tbody></table></div>
+    ${m.footer}
+  </div>`;
+}
+
+function inPlPeriod(o, from, to) {
+  const month = monthOf(o.accrualDate);
+  return (!from || month >= from) && (!to || month <= to);
+}
+
+function openPLDetail(index) {
+  const row = plShown.rows[index];
+  const ops = firmOperations().filter(o => {
+    const c = catById(o.categoryId);
+    return c && c.pnlSection === row.detail && c.name === row.label && inPlPeriod(o, plShown.from, plShown.to);
+  }).sort((a, b) => b.accrualDate.localeCompare(a.accrualDate));
+  const total = ops.reduce((s, o) => s + o.amount, 0);
+  const body = ops.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Sana</th><th>Kontragent</th><th>Izoh</th><th style="text-align:right">Summa</th></tr></thead>
+      <tbody>${ops.map(o => `<tr><td style="white-space:nowrap">${formatDate(o.accrualDate)}</td>
+        <td>${escHtml(contragentName(o.contragentId) || '—')}</td><td>${escHtml(o.description || o.number || '—')}</td>
+        <td style="text-align:right;white-space:nowrap">${fmt(o.amount)}</td></tr>`).join('')}
+        <tr><td colspan="3"><strong>Jami: ${ops.length} ta</strong></td><td style="text-align:right;white-space:nowrap"><strong>${fmt(total)}</strong></td></tr>
+      </tbody></table></div>`
+    : `<div style="color:var(--text-muted)">Bu qator operatsiyalardan emas, avtomatik hisoblangan.</div>`;
+  openModal(`${escHtml(row.label)} · ${escHtml(plShown.period)}`, body, '<button class="btn btn-secondary" onclick="closeModal()">Yopish</button>', true);
+}
+
+// Daromad qaysi mijozdan kelgan
+function revenueByClient(from, to) {
+  const sums = {};
+  firmOperations().forEach(o => {
+    const c = catById(o.categoryId);
+    if (!c || c.pnlSection !== 'revenue' || !inPlPeriod(o, from, to)) return;
+    const name = contragentName(o.contragentId) || 'Kontragent ko\'rsatilmagan';
+    sums[name] = (sums[name] || 0) + (c.type === 'revenue' ? o.amount : -o.amount);
+  });
+  return Object.entries(sums).sort((a, b) => b[1] - a[1]);
 }
 
 function renderPL() {
   defaultPeriod('plMonthFrom', 'plMonthTo');
   const m = plModel();
+  plShown = m;
   const cards = document.getElementById('plCards'), wrap = document.getElementById('plWrap');
+  if (plChartInstance) { plChartInstance.destroy(); plChartInstance = null; }
   if (m.empty) { cards.innerHTML = ''; wrap.innerHTML = emptyState('📑', 'Ma\'lumot yo\'q', 'Tanlangan davr uchun operatsiya topilmadi'); return; }
   const margin = v => m.p.revenue > 0 ? (v / m.p.revenue * 100).toFixed(1) + '%' : '—';
   cards.innerHTML = ratioCards([
@@ -127,13 +227,49 @@ function renderPL() {
     ['Sof marja', margin(m.p.netProfit), 'Sof foyda ÷ daromad'],
     ['EBITDA marja', margin(m.p.ebitda), 'Amortizatsiyagacha']
   ]);
-  wrap.innerHTML = statementSheet(m);
+
+  const clients = revenueByClient(m.from, m.to);
+  const clientTotal = clients.reduce((s, c) => s + c[1], 0);
+  const top = clients.slice(0, 7);
+  const rest = clients.slice(7).reduce((s, c) => s + c[1], 0);
+  if (rest) top.push([`Boshqalar (${clients.length - 7} ta)`, rest]);
+  let months = plMonths(m.from, m.to);
+  months = months.slice(Math.max(0, months.findIndex(k => !computePL(k, k).empty)));
+
+  wrap.innerHTML = plSheet(m) + `
+    <div class="pl-extra">
+      <div class="chart-card"><div class="chart-card-header"><h3>Oylar bo'yicha natija</h3></div><div class="chart-wrap"><canvas id="plChart"></canvas></div></div>
+      <div class="chart-card db-box"><h3>Daromad mijozlar bo'yicha</h3>
+        ${top.length ? `<table class="fs-table"><tbody>${top.map(([name, v]) => `<tr class="fs-line"><td>${escHtml(name)}</td>
+          <td>${balanceNumber(v)}</td><td class="fs-prev">${clientTotal > 0 ? (v / clientTotal * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('')}</tbody></table>`
+          : '<div class="db-empty">Bu davrda daromad yo\'q</div>'}
+        ${clients.length > 1 && clientTotal > 0 && clients[0][1] / clientTotal > 0.5 ? '<div class="db-note">⚠️ Daromadning yarmidan ko\'pi bitta manbadan.</div>' : ''}
+      </div>
+    </div>`;
+
+  const list = months.map(k => computePL(k, k));
+  const tc = chartColors();
+  const axis = extra => ({ ticks: { color: tc.tick, font: { family: 'Space Grotesk' }, ...extra }, grid: { color: tc.grid } });
+  plChartInstance = new Chart(document.getElementById('plChart'), {
+    type: 'bar',
+    data: { labels: months.map(monthLabel), datasets: [
+      { type: 'line', label: 'Sof foyda', data: list.map(x => x.netProfit / 1e6), borderColor: '#E8B34B', backgroundColor: '#E8B34B', tension: .3 },
+      { label: 'Daromad', data: list.map(x => x.revenue / 1e6), backgroundColor: '#24D07A' },
+      { label: 'Xarajat', data: list.map(x => (x.revenue - x.netProfit) / 1e6), backgroundColor: '#E5636C' }] },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' },
+      plugins: { legend: { labels: { color: tc.legend, font: { family: 'Space Grotesk', size: 12 } } } },
+      scales: { x: axis(), y: axis({ callback: v => v + ' mln' }) } }
+  });
 }
 
 function exportPLCSV() {
   const m = plModel();
   if (m.empty) { toast('Eksport uchun ma\'lumot yo\'q', 'warning'); return; }
-  statementCSV(m, 'pl_hisobot');
+  if (!m.months) { statementCSV(m, 'pl_hisobot'); return; }
+  const rows = [[m.title], ['Davr', m.period], [], ['Modda'].concat(m.months.map(monthLabel), ['Jami'])];
+  m.rows.forEach(r => rows.push(r.pick ? [r.label].concat(r.values.map(Math.round), [Math.round(r.cur)]) : [r.label]));
+  downloadCSV(rows, `pl_oyma_oy_${today()}.csv`);
+  toast('CSV yuklab olindi', 'success');
 }
 function printPL() { printStatement('plWrap'); }
 

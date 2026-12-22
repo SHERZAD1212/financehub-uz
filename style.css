@@ -1710,3 +1710,13 @@ tbody td { padding: 13px 18px; }
 .ks-sum.in strong { color: var(--success-light); }
 .ks-sum.out strong { color: var(--danger-light); }
 .ks-sum.end { background: var(--bg-3); }
+
+/* ── P&L: oyma-oy va qo'shimcha bloklar ── */
+.fs-scroll { overflow-x: auto; }
+.fs-wide { max-width: none; }
+.fs-wide .fs-table { font-size: 12.5px; }
+.fs-wide .fs-table td:first-child, .fs-wide .fs-table th:first-child { position: sticky; left: 0; background: var(--bg-2); min-width: 170px; }
+.fs-wide .fs-total td:first-child { background: var(--bg-3); }
+.pl-extra { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 900px) { .pl-extra { grid-template-columns: 1fr; } }
+@media print { #printArea .fs-wide .fs-table { font-size: 8.5px; } #printArea .fs-wide .fs-table td, #printArea .fs-wide .fs-table th { padding: 3px 4px; min-width: 0; position: static; } }
