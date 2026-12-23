@@ -1804,3 +1804,19 @@ tbody td { padding: 13px 18px; }
 .wf-margin.bad { color: var(--danger-light); }
 @media (max-width: 1100px) { .wf { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .wf-row { grid-template-columns: minmax(0, 1fr) auto; font-size: 14px; } .wf-row > .wf-prev, .wf-row > .wf-pct { display: none; } }
+
+/* ── Oylar bo'yicha natija ── */
+.pm h3 { font-size: 14px; margin: 0 0 6px; }
+.pm-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 150px; gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--border); }
+.pm-month { font-weight: 600; font-size: 14px; }
+.pm-line { display: grid; grid-template-columns: 62px minmax(0, 1fr) 110px; gap: 10px; align-items: center; font-size: 12px; color: var(--text-secondary); padding: 3px 0; }
+.pm-line i { height: 8px; border-radius: 4px; background: var(--bg-3); overflow: hidden; }
+.pm-line em { display: block; height: 100%; border-radius: 4px; }
+.pm-line em.in { background: var(--accent); }
+.pm-line em.out { background: var(--danger-light); }
+.pm-line b { text-align: right; font-weight: 500; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pm-result { text-align: right; }
+.pm-result small { display: block; font-size: 11.5px; color: var(--text-secondary); }
+.pm-result strong { font-size: 18px; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pm-result.bad strong { color: var(--danger-light); }
+@media (max-width: 640px) { .pm-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .pm-row > div:nth-child(2) { grid-column: 1 / -1; order: 3; } .pm-line { grid-template-columns: 56px minmax(0, 1fr) 90px; } }

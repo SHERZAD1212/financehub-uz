@@ -77,7 +77,7 @@ function ratioCards(cards) {
 }
 
 // ── Foyda va zarar ──
-let plChartInstance = null, plShown = null;
+let plShown = null;
 
 // Davrdagi oylar (ko'pi bilan oxirgi 12 tasi)
 function plMonths(from, to) {
@@ -358,6 +358,22 @@ function plBudget(m) {
     <tbody>${names.map(n => row('fs-line', n, plan[n] || 0, fact[n] || 0)).join('')}${row('fs-grand', 'Jami', sum(plan), sum(fact))}</tbody></table></div></div>`;
 }
 
+function plMonthly(months) {
+  const list = months.map(k => ({ k, p: computePL(k, k) })).filter(x => !x.p.empty).reverse();
+  const max = Math.max(1, ...list.flatMap(x => [x.p.revenue, x.p.revenue - x.p.netProfit]).map(Math.abs));
+  const bar = (label, cls, value) => `<div class="pm-line"><span>${label}</span>
+    <i><em class="${cls}" style="width:${(Math.max(0, value) / max * 100).toFixed(1)}%"></em></i><b>${plMoney(value)}</b></div>`;
+  return `<div class="bx-panel pm"><h3>Oylar bo'yicha natija</h3>${list.map(({ k, p }) => {
+    const profit = p.netProfit;
+    return `<div class="pm-row">
+      <div class="pm-month">${monthLabel(k)}</div>
+      <div>${bar('Daromad', 'in', p.revenue)}${bar('Xarajat', 'out', p.revenue - profit)}</div>
+      <div class="pm-result ${profit < 0 ? 'bad' : ''}"><small>${profit < 0 ? 'Zarar' : 'Foyda'}</small><strong>${plMoney(profit)}</strong>
+        <small>${p.revenue > 0 ? 'marja ' + Math.round(profit / p.revenue * 100) + '%' : ''}</small></div>
+    </div>`;
+  }).join('') || '<div class="db-empty">Bu davrda yozuv yo\'q</div>'}</div>`;
+}
+
 function renderPL() {
   defaultPeriod('plMonthFrom', 'plMonthTo');
   const select = document.getElementById('plTemplate');
@@ -372,7 +388,6 @@ function renderPL() {
   const m = plModel();
   plShown = m;
   const cards = document.getElementById('plCards'), wrap = document.getElementById('plWrap');
-  if (plChartInstance) { plChartInstance.destroy(); plChartInstance = null; }
   if (plBridgeInstance) { plBridgeInstance.destroy(); plBridgeInstance = null; }
   if (m.empty) { cards.innerHTML = ''; wrap.innerHTML = emptyState('📑', 'Ma\'lumot yo\'q', 'Tanlangan davr uchun operatsiya topilmadi'); return; }
   const official = template === 'official';
@@ -396,7 +411,7 @@ function renderPL() {
   const view = { simple: plSimple, analysis: plAnalysis, budget: plBudget }[template] || plSheet;
   wrap.innerHTML = view(m) + (template === 'budget' ? '' : `
     <div class="pl-extra">
-      <div class="chart-card"><div class="chart-card-header"><h3>Oylar bo'yicha natija</h3></div><div class="chart-wrap"><canvas id="plChart"></canvas></div></div>
+      ${plMonthly(months)}
       ${!official ? '' : `<div class="chart-card db-box"><h3>Daromad mijozlar bo'yicha</h3>
         ${top.length ? `<table class="fs-table"><tbody>${top.map(([name, v]) => `<tr class="fs-line"><td>${escHtml(name)}</td>
           <td>${balanceNumber(v)}</td><td class="fs-prev">${clientTotal > 0 ? (v / clientTotal * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('')}</tbody></table>`
@@ -406,20 +421,6 @@ function renderPL() {
     </div>`);
   if (template === 'budget') return;
   if (template === 'simple') drawBridge(m.p);
-
-  const list = months.map(k => computePL(k, k));
-  const tc = chartColors();
-  const axis = extra => ({ ticks: { color: tc.tick, font: { family: 'Space Grotesk' }, ...extra }, grid: { color: tc.grid } });
-  plChartInstance = new Chart(document.getElementById('plChart'), {
-    type: 'bar',
-    data: { labels: months.map(monthLabel), datasets: [
-      { type: 'line', label: 'Sof foyda', data: list.map(x => x.netProfit / 1e6), borderColor: '#E8B34B', backgroundColor: '#E8B34B', tension: .3 },
-      { label: 'Daromad', data: list.map(x => x.revenue / 1e6), backgroundColor: '#24D07A' },
-      { label: 'Xarajat', data: list.map(x => (x.revenue - x.netProfit) / 1e6), backgroundColor: '#E5636C' }] },
-    options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' },
-      plugins: { legend: { labels: { color: tc.legend, font: { family: 'Space Grotesk', size: 12 } } } },
-      scales: { x: axis(), y: axis({ callback: v => v + ' mln' }) } }
-  });
 }
 
 function exportPLCSV() {
