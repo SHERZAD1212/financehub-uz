@@ -1844,11 +1844,5 @@ summary.wf-cat { cursor: pointer; }
 .pd-total { display: flex; justify-content: space-between; padding: 6px 12px; }
 @media (max-width: 640px) { .wf-body { padding-left: 4px; padding-right: 4px; } .pd { flex-direction: column; } .pd-side { align-items: flex-start; text-align: left; } }
 
-/* P&L: ko'rsatkichlar qanday hisoblangani */
-.pf { margin-top: 12px; }
-.pf details { border-top: 1px solid var(--border); }
-.pf summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px; font-size: 14px; font-weight: 600; }
-.pf summary small { display: block; font-weight: 400; font-size: 11.5px; color: var(--text-muted); padding-left: 14px; }
-.pf summary b, .pf div > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pf div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 4px 5px 18px; font-size: 13px; color: var(--text-secondary); }
-.pf .pf-pct { color: var(--accent); padding-bottom: 10px; }
+/* ochiladigan jami qatorlar o'z rangini saqlaydi */
+.wf-sec > summary.wf-total { background: var(--bg-3); font-weight: 700; }

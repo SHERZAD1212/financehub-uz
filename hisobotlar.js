@@ -287,7 +287,8 @@ function plSimple(m) {
     <span class="wf-val">${balanceNumber(sign * cur[key])}</span><span class="wf-pct">${share(cur[key])}</span>`;
   const section = (label, key, sign, body) => `<details class="wf-sec" ${plAttrs(key)}><summary class="wf-row">${cells('▸ ' + label, key, sign)}</summary>
     <div class="wf-body">${body || '<div class="wf-cat"><span>Bu davrda yozuv yo\'q</span></div>'}</div></details>`;
-  const total = (cls, label, key) => `<div class="wf-row wf-total ${cls}">${cells('= ' + label, key, 1)}</div>`;
+  const total = (cls, label, key) => `<details class="wf-sec" ${plAttrs('t-' + key)}><summary class="wf-row wf-total ${cls}">${cells('▸ = ' + label, key, 1)}</summary>
+    <div class="wf-body">${plFormula(cur, key)}</div></details>`;
   const extra = [['Amortizatsiya', m.p.depreciation], ['Asosiy vosita sotuvi natijasi', -m.p.disposal]]
     .filter(([, v]) => Math.round(v))
     .map(([name, v]) => `<div class="wf-cat"><span>${name}<small>avtomatik hisoblangan</small></span><span class="wf-sum">${balanceNumber(-v)}</span></div>`).join('');
@@ -314,27 +315,22 @@ function plSimple(m) {
     <section class="bx-panel wf-side">
       <h3>Tushumdan sof foydagacha</h3>
       <div class="wf-chart"><canvas id="plBridge"></canvas></div>
-      ${plFormulas(cur)}
       <div class="wf-margin ${cur.net < 0 ? 'bad' : ''}">Sof foyda marjasi = ${fmt(cur.net)} / ${fmt(cur.revenue)} = <b>${margin}</b></div>
     </section>
   </div>
   <div class="bl-print">${plSheet(m)}</div>`;
 }
 
-// Har bir foyda ko'rsatkichi ochilsa qanday hisoblangani chiqadi
-function plFormulas(c) {
-  const list = [
-    ['gross', 'Yalpi foyda', 'Sotishdan qolgan pul', [['Tushum', c.revenue], ['Tannarx', -c.cogs]]],
-    ['ebitda', 'EBITDA', 'Asosiy faoliyat foydasi, amortizatsiyasiz', [['Yalpi foyda', c.gross], ['Operatsion xarajatlar', -c.sga]]],
-    ['ebit', 'EBIT', 'Operatsion foyda', [['EBITDA', c.ebitda], ['Amortizatsiya va aktiv sotuvi', -c.da]]],
-    ['ebt', 'EBT', 'Soliqgacha foyda', [['EBIT', c.ebit], ['Foizlar', -c.interest]]],
-    ['net', 'Sof foyda', 'Egasiga qoladigani', [['EBT', c.ebt], ['Soliqlar', -c.tax]]]
-  ];
-  return `<div class="pf">${list.map(([key, name, hint, parts]) => `<details ${plAttrs('f-' + key)}>
-    <summary><span>▸ ${name}<small>${hint}</small></span><b>${plMoney(c[key])}</b></summary>
-    ${parts.map(([n, v]) => `<div><span>${v < 0 ? '−' : '+'} ${n}</span><span>${plMoney(Math.abs(v))}</span></div>`).join('')}
-    <div class="pf-pct"><span>Tushumga nisbati</span><span>${c.revenue > 0 ? Math.round(c[key] / c.revenue * 100) + '%' : '—'}</span></div>
-  </details>`).join('')}</div>`;
+// Jami qator ochilsa qanday hisoblangani chiqadi
+function plFormula(c, key) {
+  const parts = {
+    gross: [['Tushum', c.revenue], ['Tannarx', -c.cogs]],
+    ebitda: [['Yalpi foyda', c.gross], ['Operatsion xarajatlar', -c.sga]],
+    ebit: [['EBITDA', c.ebitda], ['Amortizatsiya va aktiv sotuvi', -c.da]],
+    ebt: [['EBIT', c.ebit], ['Foizlar', -c.interest]],
+    net: [['EBT', c.ebt], ['Soliqlar', -c.tax]]
+  }[key];
+  return parts.map(([n, v]) => `<div class="wf-cat"><span>${v < 0 ? '−' : '+'} ${n}</span><span class="wf-sum">${plMoney(Math.abs(v))}</span></div>`).join('');
 }
 
 let plBridgeInstance = null;
