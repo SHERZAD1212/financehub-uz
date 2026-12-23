@@ -1821,3 +1821,25 @@ tbody td { padding: 13px 18px; }
 .pm-result.bad strong { color: var(--danger-light); }
 @media (max-width: 640px) { .pm-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .pm-row > div:nth-child(2) { grid-column: 1 / -1; order: 3; } .pm-line { grid-template-columns: 56px minmax(0, 1fr) 90px; } }
 .pl-extra > .pm { grid-column: 1 / -1; }
+
+/* P&L: ochiladigan tafsilot */
+.wf-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); padding-bottom: 8px; }
+.wf-cat small { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-muted); padding-left: 14px; }
+summary.wf-cat { cursor: pointer; }
+.wf-sec summary.wf-cat:hover { color: var(--text-primary); background: var(--bg-3); }
+.pd { display: flex; justify-content: space-between; gap: 14px; padding: 12px; margin: 0 0 8px; background: var(--bg-3); border: 1px solid var(--border); border-radius: 10px; font-weight: 400; }
+.pd-main { min-width: 0; overflow-wrap: anywhere; }
+.pd-main b { display: block; font-size: 14.5px; font-weight: 600; }
+.pd-main b.pd-none { color: var(--text-muted); font-weight: 400; font-style: italic; }
+.pd-main small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text-secondary); }
+.pd-pays { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.pd-pays span { display: block; }
+.pd-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; text-align: right; }
+.pd-side strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-tag { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 20px; border: 1px solid currentColor; }
+.pd-tag.ok { color: var(--green, #5fcf87); }
+.pd-tag.part { color: var(--yellow, #e0b45a); }
+.pd-tag.debt { color: var(--red, #e07a7a); }
+.pd-edit { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--text-secondary); text-decoration: underline; cursor: pointer; }
+.pd-total { display: flex; justify-content: space-between; padding: 6px 12px; }
+@media (max-width: 640px) { .wf-body { padding-left: 4px; padding-right: 4px; } .pd { flex-direction: column; } .pd-side { align-items: flex-start; text-align: left; } }

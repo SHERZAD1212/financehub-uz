@@ -190,13 +190,8 @@ function openPLDetail(index) {
     return c && c.pnlSection === row.detail && c.name === row.label && inPlPeriod(o, plShown.from, plShown.to);
   }).sort((a, b) => b.accrualDate.localeCompare(a.accrualDate));
   const total = ops.reduce((s, o) => s + o.amount, 0);
-  const body = ops.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>Sana</th><th>Kontragent</th><th>Izoh</th><th style="text-align:right">Summa</th></tr></thead>
-      <tbody>${ops.map(o => `<tr><td style="white-space:nowrap">${formatDate(o.accrualDate)}</td>
-        <td>${escHtml(contragentName(o.contragentId) || '—')}</td><td>${escHtml(o.description || o.number || '—')}</td>
-        <td style="text-align:right;white-space:nowrap">${fmt(o.amount)}</td></tr>`).join('')}
-        <tr><td colspan="3"><strong>Jami: ${ops.length} ta</strong></td><td style="text-align:right;white-space:nowrap"><strong>${fmt(total)}</strong></td></tr>
-      </tbody></table></div>`
+  const expense = row.detail !== 'revenue';
+  const body = ops.length ? `${plDocs(ops, expense)}<div class="pd-total"><span>Jami: ${ops.length} ta</span><strong>${fmt(total)}</strong></div>`
     : `<div style="color:var(--text-muted)">Bu qator operatsiyalardan emas, avtomatik hisoblangan.</div>`;
   openModal(`${escHtml(row.label)} · ${escHtml(plShown.period)}`, body, '<button class="btn btn-secondary" onclick="closeModal()">Yopish</button>', true);
 }
@@ -236,16 +231,49 @@ function plSteps(x) {
     finance: x.interest + x.tax, net: x.netProfit };
 }
 
+// Hujjat: nima olindi/sotildi, kimdan, qachon, qanday to'langan
+function plDocs(ops, expense) {
+  return ops.slice().sort((a, b) => b.accrualDate.localeCompare(a.accrualDate)).map(o => {
+    const pays = state.payments.filter(p => p.operationId === o.id).sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
+    const rest = Math.max(0, o.amount - pays.reduce((s, p) => s + p.amount, 0));
+    const who = contragentName(o.contragentId);
+    const meta = [formatDate(o.accrualDate), who ? (expense ? 'Kimdan: ' : 'Kimga: ') + who : 'Kontragent ko\'rsatilmagan', o.number ? '№ ' + o.number : ''];
+    const paid = pays.map(p => {
+      const acc = state.accounts.find(x => x.id === p.accountId);
+      return `<span>${formatDate(p.paymentDate)} · ${escHtml(acc ? acc.name : p.paymentMethod)} · ${fmt(p.amount)}${p.note ? ' · ' + escHtml(p.note) : ''}</span>`;
+    }).join('');
+    const state_ = !rest ? '<em class="pd-tag ok">To\'langan</em>'
+      : `<em class="pd-tag ${pays.length ? 'part' : 'debt'}">${pays.length ? 'Qisman, qoldi ' : 'To\'lanmagan: '}${fmt(rest)}</em>`;
+    return `<div class="pd">
+      <div class="pd-main">
+        <b class="${o.description ? '' : 'pd-none'}">${escHtml(o.description || (expense ? 'Nima olingani yozilmagan' : 'Nima sotilgani yozilmagan'))}</b>
+        <small>${escHtml(meta.filter(Boolean).join(' · '))}</small>
+        ${paid ? `<div class="pd-pays">${paid}</div>` : ''}
+      </div>
+      <div class="pd-side"><strong>${fmt(o.amount)}</strong>${state_}
+        <button type="button" class="pd-edit" onclick="openOperationModal('${o.id}')">${o.description ? 'Tahrirlash' : 'Izoh yozish'}</button></div>
+    </div>`;
+  }).join('');
+}
+
+// Ochilgan bo'limlar qayta chizilganda ham ochiq qoladi
+const plOpen = new Set();
+function plToggle(el) { el.open ? plOpen.add(el.dataset.k) : plOpen.delete(el.dataset.k); }
+function plOpenAll(btn) {
+  const all = [...btn.closest('.wf').querySelectorAll('details')];
+  const open = all.some(d => !d.open);
+  all.forEach(d => { d.open = open; plToggle(d); });
+  btn.textContent = open ? 'Hammasini yopish' : 'Hammasini ochish';
+}
+const plAttrs = key => `data-k="${escHtml(key)}" ontoggle="plToggle(this)"${plOpen.has(key) ? ' open' : ''}`;
+
 // Bo'lim ichidagi moddalar; har biri ochilsa hujjatlari chiqadi
 function plGroup(x, section, expense) {
   return Object.entries(x.lines[section] || {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([name, value]) => {
-    const docs = x.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; })
-      .sort((a, b) => b.accrualDate.localeCompare(a.accrualDate));
-    const head = `<span>${docs.length ? '▸ ' : ''}${escHtml(name)}</span><span>${balanceNumber(expense ? -value : value)}</span>`;
-    if (!docs.length) return `<div class="wf-cat">${head}</div>`;
-    return `<details><summary class="wf-cat">${head}</summary>${docs.map(o => `<div class="wf-doc">
-      <span>${formatDate(o.accrualDate)} · ${escHtml([contragentName(o.contragentId), o.description || o.number].filter(Boolean).join(' · ') || '—')}</span>
-      <span>${fmt(o.amount)}</span></div>`).join('')}</details>`;
+    const docs = x.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; });
+    const sum = `<span class="wf-sum">${balanceNumber(expense ? -value : value)}</span>`;
+    if (!docs.length) return `<div class="wf-cat"><span>${escHtml(name)}<small>avtomatik hisoblangan</small></span>${sum}</div>`;
+    return `<details ${plAttrs(section + ':' + name)}><summary class="wf-cat"><span>▸ ${escHtml(name)}<small>${docs.length} ta yozuv</small></span>${sum}</summary>${plDocs(docs, expense)}</details>`;
   }).join('');
 }
 
@@ -256,7 +284,7 @@ function plSimple(m) {
   const cells = (label, key, sign) => `<span class="wf-name">${label}</span>
     <span class="wf-prev">${prev ? balanceNumber(sign * prev[key]) : ''}</span>
     <span class="wf-val">${balanceNumber(sign * cur[key])}</span><span class="wf-pct">${share(cur[key])}</span>`;
-  const section = (label, key, sign, body) => `<details class="wf-sec"><summary class="wf-row">${cells('▸ ' + label, key, sign)}</summary>
+  const section = (label, key, sign, body) => `<details class="wf-sec" ${plAttrs(key)}><summary class="wf-row">${cells('▸ ' + label, key, sign)}</summary>
     <div class="wf-body">${body || '<div class="wf-cat"><span>Bu davrda yozuv yo\'q</span></div>'}</div></details>`;
   const total = (cls, label, key) => `<div class="wf-row wf-total ${cls}">${cells('= ' + label, key, 1)}</div>`;
   const extra = [['Amortizatsiya', m.p.depreciation], ['Asosiy vosita sotuvi natijasi', -m.p.disposal]]
@@ -267,6 +295,8 @@ function plSimple(m) {
 
   return `<div class="wf">
     <section class="bx-panel">
+      <div class="wf-tools"><span>Qator ustiga bosing: ichida nima borligi ochiladi</span>
+        <button type="button" class="btn btn-secondary" onclick="plOpenAll(this)">Hammasini ochish</button></div>
       <div class="wf-row wf-head"><span class="wf-name">Modda (so'm)</span><span class="wf-prev">${prev ? escHtml(m.prevLabel) : ''}</span>
         <span class="wf-val">${escHtml(m.period)}</span><span class="wf-pct">Ulushi</span></div>
       ${section('Sotuvdan tushum (Revenue)', 'revenue', 1, plGroup(m.p, 'revenue', false))}
