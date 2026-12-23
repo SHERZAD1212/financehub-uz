@@ -228,7 +228,8 @@ function plDelta(cur, prev, inverse) {
 function plSteps(x) {
   const other = x.depreciation - x.disposal;          // amortizatsiya va asosiy vosita natijasi
   return { revenue: x.revenue, cogs: x.cogs, gross: x.grossProfit, opex: x.opex + other, ebit: x.ebit,
-    finance: x.interest + x.tax, net: x.netProfit };
+    finance: x.interest + x.tax, net: x.netProfit,
+    sga: x.opex, ebitda: x.ebitda, da: other, interest: x.interest, ebt: x.ebt, tax: x.tax };
 }
 
 // Hujjat: nima olindi/sotildi, kimdan, qachon, qanday to'langan
@@ -289,8 +290,7 @@ function plSimple(m) {
   const total = (cls, label, key) => `<div class="wf-row wf-total ${cls}">${cells('= ' + label, key, 1)}</div>`;
   const extra = [['Amortizatsiya', m.p.depreciation], ['Asosiy vosita sotuvi natijasi', -m.p.disposal]]
     .filter(([, v]) => Math.round(v))
-    .map(([name, v]) => `<div class="wf-cat"><span>${name}</span><span>${balanceNumber(-v)}</span></div>`).join('');
-  const sub = (title, body) => body ? `<div class="wf-sub">${title}</div>${body}` : '';
+    .map(([name, v]) => `<div class="wf-cat"><span>${name}<small>avtomatik hisoblangan</small></span><span class="wf-sum">${balanceNumber(-v)}</span></div>`).join('');
   const margin = cur.revenue > 0 ? (cur.net / cur.revenue * 100).toFixed(0) + '%' : '—';
 
   return `<div class="wf">
@@ -302,31 +302,52 @@ function plSimple(m) {
       ${section('Sotuvdan tushum (Revenue)', 'revenue', 1, plGroup(m.p, 'revenue', false))}
       ${section('Tannarx (COGS)', 'cogs', -1, plGroup(m.p, 'cogs', true))}
       ${total('', 'Yalpi foyda (Gross Profit)', 'gross')}
-      ${section('Operatsion xarajatlar (OPEX)', 'opex', -1, plGroup(m.p, 'opex', true) + extra)}
+      ${section('Operatsion xarajatlar (OPEX)', 'sga', -1, plGroup(m.p, 'opex', true))}
+      ${total('', 'EBITDA (amortizatsiyagacha foyda)', 'ebitda')}
+      ${section('Amortizatsiya va aktiv sotuvi', 'da', -1, extra)}
       ${total('', 'Operatsion foyda (EBIT)', 'ebit')}
-      ${section('Foizlar va soliq', 'finance', -1, sub('Foizlar', plGroup(m.p, 'interest', true)) + sub('Soliqlar', plGroup(m.p, 'tax', true)))}
+      ${section('Foizlar', 'interest', -1, plGroup(m.p, 'interest', true))}
+      ${total('', 'EBT (soliqgacha foyda)', 'ebt')}
+      ${section('Soliqlar', 'tax', -1, plGroup(m.p, 'tax', true))}
       ${total('net', 'Sof foyda (Net Income)', 'net')}
     </section>
     <section class="bx-panel wf-side">
       <h3>Tushumdan sof foydagacha</h3>
       <div class="wf-chart"><canvas id="plBridge"></canvas></div>
+      ${plFormulas(cur)}
       <div class="wf-margin ${cur.net < 0 ? 'bad' : ''}">Sof foyda marjasi = ${fmt(cur.net)} / ${fmt(cur.revenue)} = <b>${margin}</b></div>
     </section>
   </div>
   <div class="bl-print">${plSheet(m)}</div>`;
 }
 
+// Har bir foyda ko'rsatkichi ochilsa qanday hisoblangani chiqadi
+function plFormulas(c) {
+  const list = [
+    ['gross', 'Yalpi foyda', 'Sotishdan qolgan pul', [['Tushum', c.revenue], ['Tannarx', -c.cogs]]],
+    ['ebitda', 'EBITDA', 'Asosiy faoliyat foydasi, amortizatsiyasiz', [['Yalpi foyda', c.gross], ['Operatsion xarajatlar', -c.sga]]],
+    ['ebit', 'EBIT', 'Operatsion foyda', [['EBITDA', c.ebitda], ['Amortizatsiya va aktiv sotuvi', -c.da]]],
+    ['ebt', 'EBT', 'Soliqgacha foyda', [['EBIT', c.ebit], ['Foizlar', -c.interest]]],
+    ['net', 'Sof foyda', 'Egasiga qoladigani', [['EBT', c.ebt], ['Soliqlar', -c.tax]]]
+  ];
+  return `<div class="pf">${list.map(([key, name, hint, parts]) => `<details ${plAttrs('f-' + key)}>
+    <summary><span>▸ ${name}<small>${hint}</small></span><b>${plMoney(c[key])}</b></summary>
+    ${parts.map(([n, v]) => `<div><span>${v < 0 ? '−' : '+'} ${n}</span><span>${plMoney(Math.abs(v))}</span></div>`).join('')}
+    <div class="pf-pct"><span>Tushumga nisbati</span><span>${c.revenue > 0 ? Math.round(c[key] / c.revenue * 100) + '%' : '—'}</span></div>
+  </details>`).join('')}</div>`;
+}
+
 let plBridgeInstance = null;
 function drawBridge(x) {
   const canvas = document.getElementById('plBridge');
   if (!canvas) return;
-  const v = plSteps(x), data = [v.revenue, v.gross, v.ebit, v.net];
+  const v = plSteps(x), data = [v.revenue, v.gross, v.ebitda, v.ebit, v.ebt, v.net];
   const tc = chartColors();
   const short = n => !n ? '0' : Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + ' mln' : Math.round(n / 1000) + ' ming';
   plBridgeInstance = new Chart(canvas, {
     type: 'bar',
-    data: { labels: ['Tushum', 'Yalpi foyda', 'EBIT', 'Sof foyda'],
-      datasets: [{ data, backgroundColor: data.map((n, i) => n < 0 ? '#E5636C' : ['#4F7DB8', '#6E9BD1', '#8FB8E8', '#24D07A'][i]) }] },
+    data: { labels: ['Tushum', 'Yalpi foyda', 'EBITDA', 'EBIT', 'EBT', 'Sof foyda'],
+      datasets: [{ data, backgroundColor: data.map((n, i) => n < 0 ? '#E5636C' : ['#4F7DB8', '#5E8CC4', '#6E9BD1', '#8FB8E8', '#A9CBEF', '#24D07A'][i]) }] },
     options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22 } },
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + fmt(c.raw) } } },
       scales: { x: { ticks: { color: tc.tick }, grid: { display: false } },
