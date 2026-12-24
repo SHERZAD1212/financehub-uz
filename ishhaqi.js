@@ -228,7 +228,9 @@ function hrPayrollTab() {
         <label class="hr-norm">Ish kuni <input type="number" min="1" max="31" value="${norm}" ${posted || !canEdit() ? 'disabled' : ''} onchange="saveHrNorm(this)"></label>
         <span class="badge ${posted ? 'success' : 'warning'}">${posted ? 'Tasdiqlangan' : 'Tasdiqlanmagan'}</span></div>
       <div class="toolbar-right">
-        <button class="btn btn-secondary" onclick="printPayroll()">Vedomost chop etish</button>
+        <button class="btn btn-secondary" onclick="printPayroll()">Vedomost</button>
+        ${posted ? '<button class="btn btn-secondary" onclick="printPayslips()">Hisob varaqalari</button>' : ''}
+        ${rows.some(r => r.rest > 0) ? `<button class="btn ${posted ? 'btn-primary' : 'btn-secondary'} buxgalter-only" onclick="openBulkPay()">${posted ? "Hammaga to'lash" : 'Hammaga avans'}</button>` : ''}
         ${posted ? `<button class="btn btn-secondary buxgalter-only" onclick="unpostPayroll()">Tasdiqni bekor qilish</button>`
           : `<button class="btn btn-primary buxgalter-only" onclick="postPayroll(this)" ${rows.length ? '' : 'disabled'}>Oylikni tasdiqlash</button>`}
       </div></div>
@@ -247,6 +249,7 @@ function hrPayrollTab() {
       <td><div class="row-actions"><button class="btn btn-sm btn-secondary" onclick="openPayrollDetail('${r.employee.id}')">Tafsilot</button>
         ${r.rest > 0 || !posted ? hrBtn(posted ? "To'lash" : 'Avans', `openPayrollPay('${r.employee.id}')`, 'btn-primary') : ''}</div></td></tr>`),
       mineHr('employees').length ? 'Bu oyda ishlagan xodim yo\'q. Ishga qabul qilish buyrug\'i imzolanganini tekshiring.' : 'Hali xodim yo\'q. "Xodimlar" bo\'limida qo\'shing.')}
+    ${payrollTaxTable()}
     ${rows.length ? `<h3 class="hr-h">P&L'ga tushadigan xarajat, bo'limlar bo'yicha</h3>
       ${hrTable(["Bo'lim", 'Xodim', 'Oylik', 'Ijtimoiy soliq', 'Jami xarajat'], Object.entries(byDept).map(([id, d]) =>
         `<tr><td>${escHtml(departmentName(id))}</td><td>${d.n}</td><td>${plMoney(d.gross - d.ded)}</td><td>${plMoney(d.social)}</td><td><b>${plMoney(d.gross - d.ded + d.social)}</b></td></tr>`), '')}` : ''}
@@ -298,7 +301,8 @@ function openPayrollDetail(employeeId) {
     ${line("Qo'lga beriladi", r.net, 'total')}${line("To'langan", -r.paid)}${line('Qoldi', r.rest, 'total')}
     ${line("Firma to'laydigan ijtimoiy soliq", r.social_tax, 'muted')}
     ${r.warnings.map(w => `<div class="field-hint hr-warn">${escHtml(w)}</div>`).join('')}`,
-    '<button class="btn btn-secondary" onclick="closeModal()">Yopish</button>');
+    `<button class="btn btn-secondary" onclick="closeModal()">Yopish</button>
+     ${(payrollRun(hrMonth) || {}).status === 'posted' ? `<button class="btn btn-primary" onclick="printPayslips('${employeeId}')">Hisob varaqasi</button>` : ''}`);
 }
 
 function openPayrollPay(employeeId) {
@@ -337,12 +341,13 @@ function hrEmployeesTab() {
   const list = mineHr('employees').sort((a, b) => (a.fired_on ? 1 : 0) - (b.fired_on ? 1 : 0) || a.full_name.localeCompare(b.full_name));
   return `<div class="section-toolbar"><div class="toolbar-left"></div><div class="toolbar-right">
       <button class="btn btn-primary buxgalter-only" onclick="openHireModal()">+ Xodim qo'shish</button></div></div>
-    ${hrTable(['Xodim', "Bo'lim va lavozim", 'Kelishuv', 'Holati', ''], list.map(e => {
+    ${hrTable(['Xodim', "Bo'lim va lavozim", 'Kelishuv', "Ta'til qoldig'i", 'Holati', ''], list.map(e => {
       const t = lastTerm(e.id, '9999-12-31'), active = e.hired_on && !e.fired_on;
       const status = e.fired_on ? ['Bo\'shagan ' + formatDate(e.fired_on), 'muted'] : e.hired_on ? ['Ishlayapti, ' + formatDate(e.hired_on) + ' dan', 'success'] : ['Buyruq imzolanmagan', 'warning'];
       return `<tr><td><b>${escHtml(e.full_name)}</b><small class="hr-sub">${escHtml(e.phone || '')}</small></td>
         <td>${t ? `${escHtml(departmentName(t.department_id))}<small class="hr-sub">${escHtml(t.position)}</small>` : '—'}</td>
         <td>${t ? `${PAY_TYPES[t.pay_type]}<small class="hr-sub">${t.rate > 0 ? sumText(t.rate) : ''}${num(t.percent) ? ` ${num(t.percent)}%` : ''}${t.is_net ? " · qo'lga" : ''}</small>` : '—'}</td>
+        <td>${active && leaveBalance(e.id) !== null ? leaveBalance(e.id) + ' kun' : '—'}</td>
         <td><span class="badge ${status[1]}">${status[0]}</span></td>
         <td><div class="row-actions"><button class="btn btn-sm btn-secondary" onclick="openEmployee('${e.id}')">Hujjatlar</button>
           ${active ? hrBtn('+ Buyruq', `openOrderMenu('${e.id}')`, 'btn-primary') : ''}

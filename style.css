@@ -1914,3 +1914,18 @@ button.hr-item { cursor: pointer; }
   .hr-sheet tr.t td { border-bottom: 1px solid #111 !important; }
 }
 @page hujjat { size: A4; margin: 15mm; }
+.hr-doc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 12px; break-inside: avoid; }
+.hr-doc-put { margin-top: 14px; font-weight: 700; }
+.hr-doc p.hr-doc-item { text-indent: 0; margin: 4px 0; }
+.hr-doc p.hr-doc-got { text-indent: 0; margin-top: 18px; }
+.hr-contract { font-size: 13px; line-height: 1.32; }
+.hr-contract h2 { margin: 0 0 6px; }
+.hr-doc.hr-contract p.hr-doc-item { margin: 3px 0; }
+.hr-doc.hr-contract p.hr-doc-got { margin-top: 10px; }
+.hr-contract h3 { margin: 10px 0 4px; font-size: 14px; break-after: avoid; }
+.hr-slip { border: 1px solid #111; padding: 12px 16px; margin-bottom: 14px; font-size: 13px; break-inside: avoid; }
+.hr-slip h3 { margin: 6px 0 2px; }
+.hr-slip table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.hr-slip td { border: 0; border-bottom: 1px solid #999; padding: 3px 0; color: #111; background: none; }
+.hr-slip td.n { text-align: right; white-space: nowrap; }
+.hr-slip tr.t td { font-weight: 700; border-bottom-color: #111; }

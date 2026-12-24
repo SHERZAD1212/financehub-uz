@@ -50,6 +50,8 @@ function dashboardAlerts(forecast, items) {
   const reports = firmReports().filter(r => r.status !== 'Topshirilgan' && r.dueDate && r.dueDate <= addDays(now, 7));
   if (reports.length) add('warning', `Hisobot topshirish muddati yaqin yoki o'tgan: ${reports.length} ta.`, "showView('hisobotlar')");
 
+  payrollAlerts().forEach(a => list.push(a));
+
   const last = addMonths(currentMonth(), -1);
   if (!activeLock(last) && firmOperations().some(o => monthOf(o.accrualDate) === last)) {
     add('info', `${monthLabel(last)} hali yopilmagan.`, "showView('davr')");

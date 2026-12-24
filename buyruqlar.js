@@ -129,7 +129,7 @@ function orderTitle(o) {
 
 function orderHtml(o) {
   const firm = state.firms.find(f => f.id === o.firm_id) || {};
-  const s = hrSettings();
+  const s = orderDirector(o);
   const e = hrEmployee(o.employee_id) || {};
   const t = JSON.parse(o.body);
   return `<div class="hr-doc">
@@ -142,7 +142,7 @@ function orderHtml(o) {
     <p class="hr-doc-order">BUYURAMAN:</p>
     <ol>${t.items.map(i => `<li>${escHtml(i)}</li>`).join('')}</ol>
     <p>Asos: ${escHtml(t.basis)}.</p>
-    <div class="hr-doc-sign"><span>${escHtml(s.director_title)}</span><i></i><span>${escHtml(s.director_name || '____________________')}</span></div>
+    <div class="hr-doc-sign"><span>${escHtml(s.title)}</span><i></i><span>${escHtml(s.name || '____________________')}</span></div>
     <div class="hr-doc-sign small"><span>Buyruq bilan tanishdim</span><i></i><span>${escHtml(e.full_name || '')}</span></div>
     <div class="hr-doc-date">"____" ______________ 20___-yil</div>
   </div>`;
@@ -173,7 +173,8 @@ function openOrder(id) {
     `${edit && draft ? `<button class="btn btn-danger" onclick="removeOrder('${o.id}')">O'chirish</button>` : ''}
      ${edit && o.status === 'signed' ? `<button class="btn btn-danger" onclick="cancelOrder('${o.id}')">Bekor qilish</button>` : ''}
      ${o.scan_path ? `<button class="btn btn-secondary" onclick="openHrFile('${escHtml(o.scan_path)}')">Imzolangan nusxa</button>` : ''}
-     <button class="btn btn-primary" onclick="printOrder('${o.id}')">Chop etish</button>`, true);
+     ${orderContractLabel(o) ? `<button class="btn btn-secondary" onclick="printContract('${o.id}')">${orderContractLabel(o)}</button>` : ''}
+     <button class="btn btn-primary" onclick="printOrder('${o.id}')">Buyruqni chop etish</button>`, true);
 }
 function printOrder(id) { printHtml(orderHtml(state.hr.orders.find(x => x.id === id))); }
 
@@ -274,6 +275,7 @@ async function readTerms() {
 
 // Buyruqni saqlab, darhol ko'rsatadi
 async function saveOrder(type, employee, date, eff, to, data) {
+  data.director = directorSnapshot();
   const { data: row, error } = await sb.from('hr_orders').insert({ firm_id: activeFirmId, employee_id: employee.id, type,
     order_date: date, effective_date: eff, date_to: to || null, data, body: orderText(type, employee, eff, to, data) }).select().single();
   if (error) throw new Error(error.message);
@@ -291,11 +293,17 @@ function openHireModal(employeeId) {
     ${termsFields()}
     ${fRow(fSelect('h_sec', 'Ish joyi', [['0', 'Asosiy'], ['1', "O'rindoshlik"]], '0'),
       fSelect('h_prob', 'Sinov muddati', [['0', "Yo'q"], ['1', '1 oy'], ['2', '2 oy'], ['3', '3 oy'], ['6', '6 oy (faqat rahbar va bosh buxgalter)']], '0'))}
-    <div class="field-hint">Saqlansa, ishga qabul qilish buyrug'i avtomat tuziladi. Qonun bo'yicha buyruqqa mehnat shartnomasi asos bo'ladi (Mehnat kodeksi, 127-modda).</div>`,
+    ${fRow(fInput('h_hours', 'Haftasiga ish soati', 'type="number" min="1" max="40" value="40"'), fInput('h_leave', "Yillik ta'til (kalendar kun)", 'type="number" min="21" value="21"'))}
+    ${fRow(fSelect('h_term', 'Shartnoma muddati', [['0', 'Muddatsiz'], ['1', 'Muddatli']], '0', 'onchange="syncHire()"'), fInput('h_used', "Shu ishda avval olgan ta'til kuni", 'type="number" min="0" value="0"'))}
+    <div id="h_termbox">${fRow(fDate('h_until', 'Qachongacha *', ''), fInput('h_ureason', 'Muddatli bo\'lish sababi *', 'placeholder="Masalan: mavsumiy ish"'))}
+      <div class="field-hint">Muddatli shartnoma faqat qonundagi asos bo'lsa tuziladi va 3 yildan oshmaydi (110, 112 va 113-moddalar).</div></div>
+    <div class="field-hint">Mehnat shartnomasi va ishga qabul qilish buyrug'i avtomat tuziladi. Avval shartnoma imzolanadi, buyruq unga asoslanadi (127-modda).</div>`,
     `<button class="btn btn-secondary" onclick="closeModal()">Bekor</button>
-     <button class="btn btn-primary" onclick="saveHire('${employeeId || ''}', this)">Buyruq tuzish</button>`, true);
+     <button class="btn btn-primary" onclick="saveHire('${employeeId || ''}', this)">Hujjatlarni tuzish</button>`, true);
   syncTerms();
+  syncHire();
 }
+function syncHire() { document.getElementById('h_termbox').style.display = fVal('h_term') === '1' ? '' : 'none'; }
 let hirePending = null;   // xodim yozilib, buyruqda xato chiqsa, qayta bosilganda ikkinchi xodim ochilmaydi
 async function saveHire(employeeId, btn) {
   setBtnLoading(btn, true);
@@ -305,6 +313,14 @@ async function saveHire(employeeId, btn) {
     if (!fVal('h_contract') || !fVal('h_cdate')) throw new Error('Mehnat shartnomasi raqami va sanasini yozing');
     if (!fVal('h_start') || !fVal('h_order')) throw new Error('Sanalarni kiriting');
     if (fVal('h_cdate') > fVal('h_start')) throw new Error('Shartnoma sanasi ish boshlanishidan keyin bo\'lmasin');
+    const until = fVal('h_term') === '1' ? fVal('h_until') : '', leave = num(fVal('h_leave')), hours = num(fVal('h_hours'));
+    if (fVal('h_term') === '1') {
+      if (!until || !fVal('h_ureason')) throw new Error('Shartnoma tugash sanasi va sababini yozing');
+      if (until <= fVal('h_start')) throw new Error("Tugash sanasi ish boshlanishidan keyin bo'lsin");
+      if (until > addDays(addMonths(fVal('h_start').slice(0, 7), 36) + '-01', Number(fVal('h_start').slice(8)) - 1)) throw new Error('Muddatli shartnoma 3 yildan oshmaydi');
+    }
+    if (leave < 21) throw new Error("Yillik ta'til 21 kundan kam bo'lmaydi");
+    if (!(hours > 0 && hours <= 40)) throw new Error('Haftasiga ish vaqti 40 soatdan oshmaydi');
     const terms = await readTerms();
     const row = { contract_number: fVal('h_contract'), contract_date: fVal('h_cdate') };
     if (!employeeId) { row.full_name = name; row.phone = fVal('h_phone') || null; }
@@ -314,7 +330,8 @@ async function saveHire(employeeId, btn) {
       : await sb.from('employees').insert({ firm_id: activeFirmId, ...row }).select().single();
     if (error) throw new Error(error.message);
     if (!employeeId) hirePending = { id: employee.id, name };
-    await saveOrder('hire', employee, fVal('h_order'), fVal('h_start'), null, { ...terms, secondary: fVal('h_sec') === '1', probation: num(fVal('h_prob')) });
+    await saveOrder('hire', employee, fVal('h_order'), fVal('h_start'), null, { ...terms, secondary: fVal('h_sec') === '1', probation: num(fVal('h_prob')),
+      contract_number: row.contract_number, contract_date: row.contract_date, until, until_reason: until ? fVal('h_ureason') : '', leave_days: leave, leave_used: num(fVal('h_used')), hours });
     hirePending = null;
   } catch (e) { toast(e.message, 'warning', 5000); } finally { setBtnLoading(btn, false); }
 }
@@ -334,13 +351,13 @@ function openOrderForm(employeeId, type) {
     dismiss: () => eff('Oxirgi ish kuni') + fSelect('o_ground', 'Asosi *', grounds(DISMISS_GROUNDS), '160') +
       fInput('o_reason', 'Holat tafsiloti', 'placeholder="Ish beruvchi tashabbusi bo\'lsa, aniq yozing"') +
       fRow(fInput('o_comp', "Foydalanilmagan ta'til (yakshanbasiz kun)", 'type="number" min="0" step="0.5"'), basis('Masalan: xodimning 10.12.2026 dagi arizasi')) +
-      '<div class="field-hint">Ish beruvchi tashabbusi bilan bo\'shatishda ogohlantirish muddati va kafolatlar bor (163 va 165-moddalar). Yuristga ko\'rsatib oling.</div>',
+      '<div class="field-hint" id="o_leavehint"></div><div class="field-hint">Ish beruvchi tashabbusi bilan bo\'shatishda ogohlantirish muddati va kafolatlar bor (163 va 165-moddalar). Yuristga ko\'rsatib oling.</div>',
     bonus: () => eff('Qaysi oy oyligiga (sana)') + fRow(fSelect('o_kind', 'Turi', [['bonus', 'Mukofot'], ['aid', 'Moddiy yordam']], 'bonus'), amount) +
       fSelect('o_net', 'Summa', [['0', 'Soliq ushlanmagan'], ['1', "Qo'lga tegadigan"]], t && t.is_net ? '1' : '0') + reason('Nima uchun', 'oylik rejani bajargani') + basis('bildirgi'),
     fine: () => eff('Qaysi oydan ushlanadi (sana)') + fRow(amount, fDate('o_fault', 'Buzilish sanasi *')) + reason('Nima buzilgan') + basis('xodimning yozma tushuntirish xati') +
       `<div class="field-hint">Jarima o'rtacha oylikning 30 foizidan oshmaydi${avg ? ` (hozir ${sumText(avg * 25.3 * 0.3)})` : ''}. Ichki tartib qoidalarida yozilgan hollarda 50 foizgacha. Avval xodimdan yozma tushuntirish olinadi (312 va 313-moddalar).</div>`,
     deduction: () => eff('Qaysi oydan ushlanadi (sana)') + fRow(fSelect('o_ground', 'Asosi *', grounds(DEDUCTION_GROUNDS), 'consent'), amount) + reason('Sababi') + basis('xodimning yozma roziligi'),
-    leave: () => range + fRow(fInput('o_year', 'Qaysi ish yili uchun', 'placeholder="2025-2026"'), basis('xodimning arizasi')) +
+    leave: () => (leaveBalance(employeeId) === null ? '' : `<div class="field-hint">Bugungi ta'til qoldig'i: <b>${leaveBalance(employeeId)} kalendar kun</b></div>`) + range + fRow(fInput('o_year', 'Qaysi ish yili uchun', 'placeholder="2025-2026"'), basis('xodimning arizasi')) +
       '<div class="field-hint">Eng kam muddat yiliga 21 kalendar kun, bayram kunlari kirmaydi (217 va 221-moddalar). Ta\'til haqi avtomat hisoblanadi, yakshanbaga haq to\'lanmaydi.</div>',
     unpaid_leave: () => range + reason('Sababi', 'oilaviy sharoit') + basis('xodimning yozma arizasi') + '<div class="field-hint">12 oy ichida jami 3 oydan oshmaydi (241-modda).</div>',
     trip: () => range + fRow(fInput('o_place', 'Qayerga *', 'placeholder="Samarqand shahri"'), reason('Maqsadi')) + basis('xizmat topshirig\'i') +
@@ -350,6 +367,7 @@ function openOrderForm(employeeId, type) {
     `<button class="btn btn-secondary" onclick="closeModal()">Bekor</button>
      <button class="btn btn-primary" onclick="submitOrder('${employeeId}', '${type}', this)">Buyruq tuzish</button>`, true);
   if (type === 'change') syncTerms();
+  if (type === 'dismiss') { document.getElementById('o_eff').onchange = () => syncDismiss(employeeId); syncDismiss(employeeId); }
 }
 
 async function submitOrder(employeeId, type, btn) {
