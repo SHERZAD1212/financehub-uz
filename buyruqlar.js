@@ -127,14 +127,12 @@ function orderTitle(o) {
   return ORDER_TITLES[o.type];
 }
 
-function orderHtml(o) {
+function orderHtml(o, blank) {
   const firm = state.firms.find(f => f.id === o.firm_id) || {};
   const s = orderDirector(o);
   const e = hrEmployee(o.employee_id) || {};
   const t = JSON.parse(o.body);
-  return `<div class="hr-doc">
-    <div class="hr-doc-firm">${escHtml(firm.name || '')}</div>
-    <div class="hr-doc-req">${[firm.stir && 'STIR ' + firm.stir, firm.address].filter(Boolean).map(escHtml).join(' · ')}</div>
+  return onBlank(blank, firm, `
     <h2>BUYRUQ № ${escHtml(o.number)}</h2>
     <div class="hr-doc-line"><span>${longDate(o.order_date)}</span><span>${escHtml(s.city)}</span></div>
     <h3>${escHtml(orderTitle(o))}</h3>
@@ -144,12 +142,13 @@ function orderHtml(o) {
     <p>Asos: ${escHtml(t.basis)}.</p>
     <div class="hr-doc-sign"><span>${escHtml(s.title)}</span><i></i><span>${escHtml(s.name || '____________________')}</span></div>
     <div class="hr-doc-sign small"><span>Buyruq bilan tanishdim</span><i></i><span>${escHtml(e.full_name || '')}</span></div>
-    <div class="hr-doc-date">"____" ______________ 20___-yil</div>
-  </div>`;
+    <div class="hr-doc-date">"____" ______________ 20___-yil</div>`);
 }
 
-function printHtml(html) {
-  document.getElementById('printArea').innerHTML = html;
+async function printHtml(html) {
+  const area = document.getElementById('printArea');
+  area.innerHTML = html;
+  await Promise.all([...area.querySelectorAll('img')].map(i => i.decode()));   // rasm ochilmasdan chop etilmasin
   window.print();
 }
 
@@ -160,10 +159,11 @@ function openOrder(id) {
   const o = state.hr.orders.find(x => x.id === id);
   if (!o) return;
   const draft = o.status === 'draft', edit = canEdit();
-  const noName = !hrSettings().director_name;
+  const noName = !orderDirector(o).name;
   openModal(`Buyruq № ${escHtml(o.number)} <span class="badge ${ORDER_STATUS[o.status][1]}">${ORDER_STATUS[o.status][0]}</span>`, `
-    <div class="hr-paper">${orderHtml(o)}</div>
-    ${draft && noName ? '<div class="field-hint hr-warn">Direktorning ismi yozilmagan. Uni "Sozlama" bo\'limida kiriting.</div>' : ''}
+    <div class="hr-paper" id="ordPaper">${orderHtml(o)}</div>
+    ${draft && edit ? directorBox(o) : ''}
+    ${draft && noName && !edit ? '<div class="field-hint hr-warn">Direktorning ismi yozilmagan. Uni buxgalter shu oynada yozadi.</div>' : ''}
     ${draft && edit ? `<div class="hr-sign">
       <b>Imzolangan nusxani yuklash</b>
       <small>Chop eting, direktor va xodim imzolasin, keyin skan yoki rasmini yuklang (PDF, JPG, PNG, 10 MB gacha). Shundan keyin buyruq oylikka ta'sir qiladi.</small>
@@ -175,8 +175,13 @@ function openOrder(id) {
      ${o.scan_path ? `<button class="btn btn-secondary" onclick="openHrFile('${escHtml(o.scan_path)}')">Imzolangan nusxa</button>` : ''}
      ${orderContractLabel(o) ? `<button class="btn btn-secondary" onclick="printContract('${o.id}')">${orderContractLabel(o)}</button>` : ''}
      <button class="btn btn-primary" onclick="printOrder('${o.id}')">Buyruqni chop etish</button>`, true);
+  const paper = document.getElementById('ordPaper');
+  loadBlank(o.firm_id).then(b => { if (b) paper.innerHTML = orderHtml(o, b); }, () => toast("Firma blankini ochib bo'lmadi", 'warning'));
 }
-function printOrder(id) { printHtml(orderHtml(state.hr.orders.find(x => x.id === id))); }
+async function printOrder(id) {
+  const o = state.hr.orders.find(x => x.id === id);
+  try { await printHtml(orderHtml(o, await loadBlank(o.firm_id))); } catch (e) { toast("Firma blankini ochib bo'lmadi, qayta urinib ko'ring", 'error', 6000); }
+}
 
 async function uploadHrFile(file, employeeId) {
   const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[file.type];
@@ -204,6 +209,10 @@ async function signOrder(id, btn) {
   if (!date) { toast('Imzolangan sanani kiriting', 'warning'); return; }
   setBtnLoading(btn, true);
   try {
+    if (!(o.data && o.data.director) && directorSnapshot()) {      // imzolangan hujjatda o'sha paytdagi direktor qoladi
+      const r = await sb.from('hr_orders').update({ data: { ...o.data, director: directorSnapshot() } }).eq('id', id);
+      if (r.error) throw new Error(r.error.message);
+    }
     const path = await uploadHrFile(file, o.employee_id);
     const { error } = await sb.rpc('hr_sign_order', { p_order: id, p_path: path, p_signed_on: date });
     if (error) { await sb.storage.from('hr-docs').remove([path]); throw new Error(error.message); }

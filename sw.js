@@ -1,8 +1,8 @@
 // FinanceHub UZ — Service Worker v8
 // O'z fayllarimizni HAR DOIM tarmoqdan yangi oladi (eski keshni ushlab qolmaydi).
 // Faqat internet yo'q bo'lganda keshdan beradi (offline uchun).
-const CACHE_NAME = 'financehub-v11';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './kapital.js', './davr.js', './tarix.js', './balans.js', './kassa.js', './boshqaruv.js', './hisobotlar.js', './balans_batafsil.js', './buyruqlar.js', './ishhaqi.js', './shartnoma.js', './manifest.json'];
+const CACHE_NAME = 'financehub-v12';
+const ASSETS = ['./', './index.html', './style.css', './app.js', './kapital.js', './davr.js', './tarix.js', './balans.js', './kassa.js', './boshqaruv.js', './hisobotlar.js', './balans_batafsil.js', './buyruqlar.js', './ishhaqi.js', './shartnoma.js', './blank.js', './manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).catch(() => {}));

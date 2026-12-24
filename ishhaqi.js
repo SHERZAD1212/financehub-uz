@@ -186,6 +186,7 @@ function renderIshHaqi() {
   const body = { oylik: hrPayrollTab, xodimlar: hrEmployeesTab, buyruqlar: hrOrdersTab, sozlama: hrSettingsTab }[hrTab]();
   document.getElementById('ishhaqiWrap').innerHTML =
     `<div class="hr-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === hrTab}" class="${k === hrTab ? 'on' : ''}" onclick="setHrTab('${k}')">${l}</button>`).join('')}</div>${body}`;
+  if (hrTab === 'sozlama') renderBlankBox();
 }
 
 const hrCard = (label, value, hint) => `<div class="hr-card"><span>${label}</span><b>${value}</b><small>${hint || ''}</small></div>`;
@@ -429,10 +430,10 @@ function hrSettingsTab() {
       ${fInput('s_soc', 'Ijtimoiy soliq, %', `type="number" min="0" max="99" step="0.1" value="${num(s.social_tax)}"`)}
       <div class="field-hint">Mehnat kodeksining 253-moddasi bo'yicha ish haqi har yarim oyda bir martadan kam to'lanmaydi. Soliq stavkasi o'zgarsa, faqat tasdiqlanmagan oylarga ta'sir qiladi.</div>
       <button class="btn btn-primary buxgalter-only" onclick="saveHrSettings(this)">Saqlash</button></div>
-    <div class="chart-card"><h3 class="hr-h">Bo'limlar</h3>
+    <div class="hr-col"><div class="chart-card"><h3 class="hr-h">Bo'limlar</h3>
       <div class="field-hint">Har bo'lim P&L'da "Ish haqi — bo'lim nomi" bo'lib alohida chiqadi.</div>
       ${hrDepartments().map(d => `<div class="hr-item"><span>${escHtml(d.name)}</span><span class="row-actions">${hrBtn('Nomini o\'zgartirish', `renameDepartment('${d.id}')`)}</span></div>`).join('') || '<div class="hr-muted">Bo\'lim yo\'q</div>'}
-      <button class="btn btn-secondary buxgalter-only" onclick="renameDepartment('')">+ Bo'lim qo'shish</button></div></div>`;
+      <button class="btn btn-secondary buxgalter-only" onclick="renameDepartment('')">+ Bo'lim qo'shish</button></div>${blankCard()}</div></div>`;
 }
 async function saveHrSettings(btn) {
   const twice = fVal('s_freq') === '2', adv = parseInt(fVal('s_adv'), 10);

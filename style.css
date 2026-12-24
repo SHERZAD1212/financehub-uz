@@ -1914,6 +1914,23 @@ button.hr-item { cursor: pointer; }
   .hr-sheet tr.t td { border-bottom: 1px solid #111 !important; }
 }
 @page hujjat { size: A4; margin: 15mm; }
+/* Firma blanki */
+.hr-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.hr-blank-top { display: block; width: 100%; max-height: 70mm; object-fit: contain; }
+.hr-varaq { position: relative; box-sizing: border-box; width: 210mm; min-height: 296mm; padding: 50mm 20mm 20mm; overflow: hidden; }
+.hr-varaq > * { position: relative; }
+.hr-varaq > .hr-varaq-img { position: absolute; inset: 0; width: 210mm; height: 297mm; max-width: none; }
+.hr-paper:has(.hr-varaq) { padding: 0; }
+.hr-paper .hr-varaq { zoom: 0.72; margin: 0 auto; }
+@media (max-width: 600px) { .hr-paper .hr-varaq { zoom: 0.4; } }
+.hr-blank-view { margin: 10px 0; max-height: 420px; border: 1px solid var(--border-strong); }
+.hr-blank-view .hr-varaq { zoom: 0.4; }
+.hr-blank-form { display: grid; gap: 8px; margin-top: 8px; }
+.hr-blank-form.row-actions { display: flex; }
+.hr-sign .btn, .hr-blank-form .btn, .hr-tablecard .btn { justify-content: center; }
+@media print { .hr-doc.hr-varaq { page: varaq; } }
+@page varaq { size: A4; margin: 0; }
+[data-theme="light"] input[type="month"], [data-theme="light"] input[type="date"] { color-scheme: light; }
 .hr-doc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 12px; break-inside: avoid; }
 .hr-doc-put { margin-top: 14px; font-weight: 700; }
 .hr-doc p.hr-doc-item { text-indent: 0; margin: 4px 0; }
