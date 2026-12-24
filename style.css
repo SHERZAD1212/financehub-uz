@@ -1846,3 +1846,71 @@ summary.wf-cat { cursor: pointer; }
 
 /* ochiladigan jami qatorlar o'z rangini saqlaydi */
 .wf-sec > summary.wf-total { background: var(--bg-3); font-weight: 700; }
+
+/* ── Ish haqi va buyruqlar ── */
+.hr-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border-strong); overflow-x: auto; }
+.hr-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px; font: inherit; font-weight: 600; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+.hr-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.hr-tabs em { font-style: normal; font-size: 12px; background: var(--warning-bg); color: var(--warning-light); border-radius: 10px; padding: 1px 7px; }
+.hr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.hr-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; }
+.hr-card span, .hr-card small { color: var(--text-secondary); font-size: 12.5px; }
+.hr-card b { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.hr-tablecard { padding: 0; overflow: hidden; margin-bottom: 16px; }
+.hr-tablecard td { font-variant-numeric: tabular-nums; vertical-align: middle; }
+.hr-sub { display: block; color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.hr-muted { color: var(--text-secondary); font-size: 13px; }
+.hr-warn, .hr-sub.hr-warn { color: var(--warning-light); }
+[data-theme="light"] .hr-warn, [data-theme="light"] .hr-sub.hr-warn, [data-theme="light"] .hr-tabs em { color: #8A5A00; }
+.hr-in { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); margin: 2px 0; }
+.hr-in { justify-content: space-between; }
+.hr-in input { width: 96px; }
+.hr-tablecard th, .hr-tablecard td { padding-left: 12px; padding-right: 12px; }
+.hr-in input, .hr-norm input { background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 8px; color: var(--text); font: inherit; font-size: 13px; }
+.hr-norm { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.hr-norm input { width: 64px; }
+.hr-note { background: var(--warning-bg); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; color: var(--text); }
+.hr-note a { text-decoration: underline; cursor: pointer; }
+.hr-h { margin: 16px 0 10px; font-size: 14.5px; color: var(--text); }
+.hr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.hr-two .hr-h { margin-top: 0; }
+.hr-line { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 13.5px; border-bottom: 1px solid var(--border); color: var(--text); font-variant-numeric: tabular-nums; }
+.hr-line.total { font-weight: 700; border-bottom-color: var(--border-strong); }
+.hr-line.muted { color: var(--text-secondary); }
+.hr-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; font-size: 13.5px; text-align: left; }
+button.hr-item { cursor: pointer; }
+.hr-item small { display: block; color: var(--text-secondary); font-size: 12px; }
+.hr-menu { display: grid; gap: 8px; }
+.hr-menu .btn { justify-content: flex-start; }
+.hr-sign { margin-top: 16px; padding: 14px; border: 1px solid var(--border-strong); border-radius: 12px; display: grid; gap: 8px; }
+.hr-sign small { color: var(--text-secondary); line-height: 1.45; }
+.hr-paper { background: #fff; border-radius: 8px; padding: 28px; max-height: 52vh; overflow: auto; }
+.hr-doc { color: #111; font-family: 'Times New Roman', Times, serif; font-size: 15px; line-height: 1.5; }
+.hr-doc-firm { text-align: center; font-weight: 700; text-transform: uppercase; }
+.hr-doc-req { text-align: center; font-size: 12.5px; padding-bottom: 8px; border-bottom: 1px solid #111; }
+.hr-doc h2 { text-align: center; font-size: 18px; margin: 18px 0 10px; color: #111; }
+.hr-doc h3 { font-size: 15px; margin: 14px 0; color: #111; }
+.hr-doc-line, .hr-doc-sign { display: flex; justify-content: space-between; gap: 16px; }
+.hr-doc p { margin: 8px 0; text-indent: 28px; }
+.hr-doc p.hr-doc-order { text-align: center; text-indent: 0; font-weight: 700; }
+.hr-doc ol { padding-left: 24px; margin: 8px 0; }
+.hr-doc li { margin-bottom: 6px; }
+.hr-doc-sign { margin-top: 32px; align-items: flex-end; font-weight: 700; }
+.hr-doc-sign i { flex: 1; max-width: 180px; border-bottom: 1px solid #111; }
+.hr-doc-sign.small { font-weight: 400; }
+.hr-doc-date { margin-top: 10px; text-align: right; }
+.hr-sheet table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+.hr-sheet th, .hr-sheet td { border: 1px solid #111; padding: 4px 5px; text-align: left; color: #111; background: none; }
+.hr-sheet td.n { text-align: right; white-space: nowrap; }
+.hr-sheet tr.t td { font-weight: 700; }
+.hr-sheet td:last-child { min-width: 60px; }
+.hr-tablecard .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 1200px) { .hr-tablecard .row-actions { flex-direction: column; align-items: stretch; } }
+@media print {
+  .hr-doc { page: hujjat; }
+  html, body { background: #fff !important; }
+  body::before, body::after { display: none !important; }
+  .hr-sheet th { text-transform: none; letter-spacing: 0; }
+  .hr-sheet tr.t td { border-bottom: 1px solid #111 !important; }
+}
+@page hujjat { size: A4; margin: 15mm; }

@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 
@@ -146,6 +146,10 @@
         <a class="nav-item" data-view="moliyalash" onclick="showView('moliyalash')">
           <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
           <span class="nav-label">Qarz va kapital</span>
+        </a>
+        <a class="nav-item" data-view="ishhaqi" onclick="showView('ishhaqi')">
+          <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h5"/><rect x="13" y="14" width="9" height="7" rx="1"/><path d="M16 14v-2h3v2"/></svg></span>
+          <span class="nav-label">Ish haqi</span>
         </a>
         <a class="nav-item" data-view="byudjet" onclick="showView('byudjet')">
           <span class="nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
@@ -511,6 +515,9 @@
         <div id="hisoblarWrap"></div>
       </section>
 
+      <!-- ISH HAQI -->
+      <section class="view" id="view-ishhaqi"><div id="ishhaqiWrap"></div></section>
+
       <!-- KONTRAGENTLAR -->
       <section class="view" id="view-kontragentlar">
         <div class="section-toolbar">
@@ -548,13 +555,15 @@
 
 <script src="kapital.js?v=17"></script>
 <script src="davr.js?v=19"></script>
-<script src="tarix.js?v=20"></script>
+<script src="tarix.js?v=21"></script>
 <script src="balans_batafsil.js?v=21"></script>
 <script src="balans.js?v=32"></script>
-<script src="hisobotlar.js?v=39"></script>
+<script src="buyruqlar.js?v=1"></script>
+<script src="ishhaqi.js?v=1"></script>
+<script src="hisobotlar.js?v=40"></script>
 <script src="boshqaruv.js?v=24"></script>
 <script src="kassa.js?v=25"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

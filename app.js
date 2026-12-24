@@ -78,6 +78,7 @@ const PAGE_TITLES = {
   pl: 'P&L Hisobot',
   balans: 'Balans',
   moliyalash: 'Qarz va kapital',
+  ishhaqi: 'Ish haqi',
   davr: 'Davrni yopish',
   tarix: "O'zgarishlar tarixi",
   soliqlar: 'Soliqlar',
@@ -433,7 +434,8 @@ async function loadState() {
   const moneyR = await Promise.all(MONEY_TABLES.map(t => sb.from(t).select('*')));
 
   const lockR = await sb.from('period_locks').select('*');
-  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, lockR, ...moneyR].find(r => r.error);
+  const hrR = await Promise.all(Object.values(HR_TABLES).map(t => sb.from(t).select('*')));
+  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, lockR, ...moneyR, ...hrR].find(r => r.error);
   if (firstErr) throw new Error(firstErr.error.message);
 
   state = {
@@ -448,6 +450,7 @@ async function loadState() {
     budgets: (budR.data || []).map(mapBudget),
     reports: (repR.data || []).map(mapReport),
     locks: lockR.data || [],
+    hr: Object.fromEntries(Object.keys(HR_TABLES).map((k, i) => [k, hrR[i].data || []])),
     money: Object.fromEntries(MONEY_TABLES.map((t, i) => [t, moneyR[i].data || []]))
   };
 
@@ -2221,6 +2224,7 @@ function renderAll() {
     case 'pl': renderPL(); break;
     case 'balans': renderBalans(); break;
     case 'moliyalash': renderMoliyalash(); break;
+    case 'ishhaqi': renderIshHaqi(); break;
     case 'davr': renderDavr(); break;
     case 'tarix': renderTarix(); break;
     case 'soliqlar': renderSoliqlar(); break;

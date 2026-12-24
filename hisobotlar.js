@@ -238,7 +238,8 @@ function plDocs(ops, expense) {
     const pays = state.payments.filter(p => p.operationId === o.id).sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
     const rest = Math.max(0, o.amount - pays.reduce((s, p) => s + p.amount, 0));
     const who = contragentName(o.contragentId);
-    const meta = [formatDate(o.accrualDate), who ? (expense ? 'Kimdan: ' : 'Kimga: ') + who : 'Kontragent ko\'rsatilmagan', o.number ? '№ ' + o.number : ''];
+    const payroll = isPayrollOp(o.id);
+    const meta = [formatDate(o.accrualDate), payroll ? 'Ish haqi bo\'limidan' : who ? (expense ? 'Kimdan: ' : 'Kimga: ') + who : 'Kontragent ko\'rsatilmagan', o.number ? '№ ' + o.number : ''];
     const paid = pays.map(p => {
       const acc = state.accounts.find(x => x.id === p.accountId);
       return `<span>${formatDate(p.paymentDate)} · ${escHtml(acc ? acc.name : p.paymentMethod)} · ${fmt(p.amount)}${p.note ? ' · ' + escHtml(p.note) : ''}</span>`;
@@ -252,7 +253,7 @@ function plDocs(ops, expense) {
         ${paid ? `<div class="pd-pays">${paid}</div>` : ''}
       </div>
       <div class="pd-side"><strong>${fmt(o.amount)}</strong>${state_}
-        <button type="button" class="pd-edit" onclick="openOperationModal('${o.id}')">${o.description ? 'Tahrirlash' : 'Izoh yozish'}</button></div>
+        ${payroll ? '' : `<button type="button" class="pd-edit" onclick="openOperationModal('${o.id}')">${o.description ? 'Tahrirlash' : 'Izoh yozish'}</button>`}</div>
     </div>`;
   }).join('');
 }

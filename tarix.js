@@ -7,7 +7,8 @@ const AUDIT_TABLES = {
   categories: 'Kategoriya', contragents: 'Kontragent', budgets: 'Byudjet', reports: 'Hisobot muddati',
   loans: 'Qarz', loan_repayments: 'Qarz qaytarish', credits: 'Kredit', credit_payments: "Kredit to'lovi",
   capital_entries: 'Kapital', dividends: 'Dividend', investments_received: 'Investitsiya', fixed_assets: 'Asosiy vosita',
-  invoices: 'Faktura', kassa: 'Kassa', period_locks: 'Davrni yopish', firms: 'Firma', firm_members: "Firma a'zosi"
+  invoices: 'Faktura', kassa: 'Kassa', period_locks: 'Davrni yopish', firms: 'Firma', departments: "Bo'lim", employees: 'Xodim', hr_orders: 'Buyruq', employee_terms: 'Kelishuv sharti',
+  employee_docs: 'Xodim hujjati', payroll_runs: 'Oylik hisobi', payroll_items: 'Xodim oyligi', firm_members: "Firma a'zosi"
 };
 
 const AUDIT_FIELDS = {
@@ -18,11 +19,16 @@ const AUDIT_FIELDS = {
   interest_rate: 'Foiz', issue_date: 'Berilgan sana', repayment_date: 'Qaytarilgan sana', entry_date: 'Sana',
   received_date: 'Qabul sanasi', sent_date: "Jo'natilgan sana", purchase_value: 'Qiymati', purchase_date: 'Olingan sana',
   disposal_date: 'Sotilgan sana', disposal_amount: 'Sotilgan summa', from_account_id: 'Qayerdan', to_account_id: 'Qayerga',
-  counterparty: 'Qarzdor yoki qarz beruvchi', closed_at: 'Yopilgan', reopened_at: 'Qayta ochilgan'
+  counterparty: 'Qarzdor yoki qarz beruvchi', full_name: 'F.I.Sh.', phone: 'Telefon', contract_number: 'Shartnoma raqami',
+  contract_date: 'Shartnoma sanasi', hired_on: 'Ishga kirgan', fired_on: "Ishdan bo'shagan", order_date: 'Buyruq sanasi',
+  effective_date: 'Kuchga kirish sanasi', date_to: 'Oxirgi kuni', signed_on: 'Imzolangan sana', from_date: 'Qaysi sanadan',
+  position: 'Lavozimi', rate: 'Haq summasi', percent: 'Foiz', gross: 'Hisoblangan', net: "Qo'lga", deduction: 'Ushlanma',
+  income_tax: "Daromad solig'i", pension: 'INPS', social_tax: 'Ijtimoiy soliq', norm_days: 'Ish kuni', closed_at: 'Yopilgan', reopened_at: 'Qayta ochilgan'
 };
 
 // Texnik ustunlar ko'rsatilmaydi
-const AUDIT_HIDDEN = ['id', 'firm_id', 'created_at', 'created_by', 'closed_by', 'reopened_by', 'operation_id', 'loan_id', 'credit_id', 'user_id', 'sort_order', 'paid_amount'];
+const AUDIT_HIDDEN = ['id', 'firm_id', 'created_at', 'created_by', 'closed_by', 'reopened_by', 'operation_id', 'loan_id', 'credit_id', 'user_id', 'sort_order', 'paid_amount',
+  'employee_id', 'department_id', 'order_id', 'run_id', 'data', 'body', 'detail', 'input', 'scan_path', 'path', 'seq', 'pay_type', 'by_days', 'is_net', 'posted_at'];
 const AUDIT_ACTIONS = { INSERT: ["Qo'shildi", 'success'], UPDATE: ["O'zgartirildi", 'warning'], DELETE: ["O'chirildi", 'danger'] };
 const AUDIT_PAGE = 100;
 let auditRows = [], auditFirm = null, auditMore = false, auditRequest = 0;
