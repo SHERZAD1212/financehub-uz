@@ -1,6 +1,6 @@
 /* ============================================================
-   P&L (MHXS 18 tartibi) va CASH FLOW (IAS 7, to'g'ri usul).
-   Hisob-kitob app.js dagi computePL / computeCashflow da, bu yerda ko'rinish.
+   P&L (MHXS 18 tartibi) va hisobotlar uchun umumiy ko'rinish.
+   Hisob-kitob app.js dagi computePL da. Cash Flow: cashflow.js.
    ============================================================ */
 
 function addMonths(month, n) {
@@ -481,94 +481,3 @@ function exportPLCSV() {
   toast('CSV yuklab olindi', 'success');
 }
 function printPL() { printStatement('plWrap'); }
-
-// ── Pul oqimi ──
-function cashflowModel() {
-  const { from, to } = cashflowRange();
-  const other = comparePeriod(from, to, document.getElementById('cfCompare').value);
-  const cf = computeCashflow(from, to);
-  const old = other ? computeCashflow(other.from, other.to) : null;
-  const sum = (x, activity, name) => x ? x.pays.filter(p => p.cfActivity === activity && p.category === name).reduce((s, p) => s + p.amount, 0) : 0;
-  const rows = [];
-  const row = (cls, label, pick) => rows.push({ cls, label, cur: pick(cf), prev: old ? pick(old) : 0 });
-  const titles = { operating: 'OPERATSION FAOLIYAT', investing: 'INVESTITSION FAOLIYAT', financing: 'MOLIYAVIY FAOLIYAT' };
-  const totals = { operating: 'Operatsion faoliyatdan sof pul', investing: 'Investitsion faoliyatdan sof pul', financing: 'Moliyaviy faoliyatdan sof pul' };
-  Object.keys(titles).forEach(a => {
-    const names = [...new Set(cf.pays.concat(old ? old.pays : []).filter(p => p.cfActivity === a).map(p => p.category))];
-    rows.push({ cls: 'fs-section', label: titles[a] });
-    names.sort((x, y) => sum(cf, a, y) - sum(cf, a, x)).forEach(n => rows.push({ cls: 'fs-line', label: n, cur: sum(cf, a, n), prev: sum(old, a, n) }));
-    row('fs-total', totals[a], x => x.byActivity[a]);
-  });
-  row('fs-total', "Pul mablag'larining sof o'zgarishi", x => x.net);
-  row('fs-line', 'Davr boshidagi qoldiq', x => x.startBalance);
-  if (cf.openingSum || (old && old.openingSum)) row('fs-line', "Kiritilgan boshlang'ich qoldiq", x => x.openingSum);
-  row('fs-grand', 'Davr oxiridagi qoldiq', x => x.endBalance);
-
-  const gap = cf.startBalance + cf.openingSum + cf.net - cf.endBalance;
-  return { cf, rows, empty: !cf.pays.length && (!old || !old.pays.length), title: "Pul oqimlari to'g'risida hisobot (Cash Flow)", basis: "to'g'ri usul",
-    period: plPeriodLabel(from, to), curLabel: 'Joriy davr', prevLabel: old ? plPeriodLabel(other.from, other.to) : '',
-    footer: Math.abs(gap) < 1 ? '<div class="fs-check ok">✓ Boshidagi qoldiq + oqim = oxirgi qoldiq</div>'
-      : `<div class="fs-check bad">⚠️ Qoldiq mos kelmadi. Farq: ${fmt(gap)}. Hisobga bog'lanmagan to'lov bo'lishi mumkin.</div>` };
-}
-
-function renderCashflow() {
-  defaultPeriod('cfMonthFrom', 'cfMonthTo');
-  const m = cashflowModel(), cf = m.cf;
-  const cards = document.getElementById('cashflowCards'), wrap = document.getElementById('cashflowWrap');
-  const accountsEl = document.getElementById('cashflowAccountsWrap');
-  const chartBox = document.getElementById('cashflowDetailChart').closest('.chart-card');
-  if (cashflowDetailChartInstance) { cashflowDetailChartInstance.destroy(); cashflowDetailChartInstance = null; }
-  chartBox.style.display = cf.pays.length ? '' : 'none';
-  if (m.empty) {
-    cards.innerHTML = ''; accountsEl.innerHTML = '';
-    wrap.innerHTML = emptyState('📈', 'Ma\'lumot yo\'q', 'Tanlangan davr uchun to\'lov topilmadi');
-    return;
-  }
-
-  const totalIn = cf.sorted.reduce((s, k) => s + cf.months[k].in, 0);
-  const totalOut = cf.sorted.reduce((s, k) => s + cf.months[k].out, 0);
-  cards.innerHTML = ratioCards([
-    ['Jami kirim', fmt(totalIn), 'Davr ichida kelgan pul'],
-    ['Jami chiqim', fmt(totalOut), 'Davr ichida ketgan pul'],
-    ['Operatsion pul oqimi', fmt(cf.byActivity.operating), 'Asosiy faoliyatdan'],
-    ['Joriy kassa qoldig\'i', fmt(totalCash()), 'Bugungi holat']
-  ]);
-  wrap.innerHTML = statementSheet(m);
-
-  if (cf.pays.length) {
-    const tc = chartColors();
-    const set = (label, key, color, fill) => ({ label, data: cf.sorted.map(k => cf.months[k][key] / 1e6),
-      borderColor: color, backgroundColor: fill, fill: true, tension: .4, pointRadius: 4 });
-    const axis = extra => ({ ticks: { color: tc.tick, font: { family: 'Space Grotesk' }, ...extra }, grid: { color: tc.grid } });
-    cashflowDetailChartInstance = new Chart(document.getElementById('cashflowDetailChart'), {
-      type: 'line',
-      data: { labels: cf.sorted.map(monthLabel), datasets: [
-        set('Kirim', 'in', '#24D07A', 'rgba(36,208,122,0.10)'), set('Chiqim', 'out', '#E5636C', 'rgba(229,99,108,0.10)')] },
-      options: { responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: tc.legend, usePointStyle: true, pointStyle: 'circle', font: { family: 'Space Grotesk', size: 12 } } } },
-        scales: { x: axis(), y: axis({ callback: v => v + ' mln' }) } }
-    });
-  }
-
-  const accs = firmAccounts(true);
-  accountsEl.innerHTML = accs.length ? `
-    <div class="chart-card" style="margin-top:16px;padding:0;overflow:hidden">
-      <div style="padding:14px 20px;background:var(--bg-3)"><strong style="font-size:14px">Hisoblar kesimida joriy qoldiq</strong></div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Hisob</th><th>Turi</th><th style="text-align:right">Qoldiq</th></tr></thead>
-        <tbody>
-          ${accs.map(a => `<tr><td><strong>${escHtml(a.name)}</strong></td>
-            <td><span class="badge info">${escHtml(accountTypeLabel(a.accountType))}</span></td>
-            <td style="text-align:right;font-weight:600">${fmtSign(accountBalance(a.id))}</td></tr>`).join('')}
-          ${inTransitTotal() ? `<tr><td colspan="2">🚚 Yo'ldagi pul</td><td style="text-align:right;font-weight:600">${fmt(inTransitTotal())}</td></tr>` : ''}
-          <tr style="border-top:2px solid var(--border);background:var(--bg-3)">
-            <td colspan="2"><strong>Jami kassa</strong></td><td style="text-align:right"><strong>${fmt(totalCash())}</strong></td></tr>
-        </tbody></table></div></div>` : '';
-}
-
-function exportCashflowCSV() {
-  const m = cashflowModel();
-  if (m.empty) { toast('Eksport uchun ma\'lumot yo\'q', 'warning'); return; }
-  statementCSV(m, 'cashflow');
-}
-function printCashflow() { printStatement('cashflowWrap'); }

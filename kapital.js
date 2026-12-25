@@ -8,34 +8,35 @@ const MONEY_TABLES = ['loans', 'loan_repayments', 'credits', 'credit_payments',
 
 const num = v => Number(v) || 0;
 
-// Bazadagi v_cash_movements bilan bir xil qoida (operatsiya to'lovlaridan tashqari)
+// Operatsiya to'lovlaridan tashqari pul harakati. Faoliyat turi IAS 7 bo'yicha:
+// berilgan qarz — investitsion, investordan kelgan pul — moliyaviy.
 function otherMovements() {
   const m = state.money;
   const mine = list => list.filter(x => x.firm_id === activeFirmId);
   const out = [];
-  const add = (accountId, date, amount, cfActivity, category) => {
-    if (accountId && date) out.push({ accountId, date, amount: num(amount), cfActivity, category });
+  const add = (accountId, date, amount, cfActivity, category, detail) => {
+    if (accountId && date) out.push({ accountId, date, amount: num(amount), cfActivity, category, detail: detail || '' });
   };
   mine(m.loans).forEach(l => {
-    const got = l.direction === 'olingan';
-    add(l.account_id, l.issue_date, got ? l.principal_amount : -l.principal_amount, 'financing', got ? 'Qarz olindi' : 'Qarz berildi');
+    const got = l.direction === 'olingan', act = got ? 'financing' : 'investing';
+    add(l.account_id, l.issue_date, got ? l.principal_amount : -l.principal_amount, act, got ? 'Qarz olindi' : 'Qarz berildi', l.counterparty);
     m.loan_repayments.filter(r => r.loan_id === l.id).forEach(r =>
-      add(r.account_id, r.repayment_date, got ? -r.amount : r.amount, 'financing', got ? 'Qarz qaytarildi' : 'Qarz qaytib keldi'));
+      add(r.account_id, r.repayment_date, got ? -r.amount : r.amount, act, got ? 'Qarz qaytarildi' : 'Qarz qaytib keldi', l.counterparty));
   });
   mine(m.credits).forEach(c => {
-    add(c.account_id, c.issue_date, c.principal_amount, 'financing', 'Kredit olindi');
+    add(c.account_id, c.issue_date, c.principal_amount, 'financing', 'Kredit olindi', c.lender_name);
     m.credit_payments.filter(p => p.credit_id === c.id).forEach(p =>
-      add(p.account_id, p.payment_date, -p.amount, 'financing', p.payment_type === 'interest' ? 'Kredit foizi' : "Kredit asosiy qarzi to'lovi"));
+      add(p.account_id, p.payment_date, -p.amount, 'financing', p.payment_type === 'interest' ? 'Kredit foizi' : "Kredit asosiy qarzi to'lovi", c.lender_name));
   });
   mine(m.capital_entries).forEach(k => {
     const inn = k.type === 'contribution';
     add(k.account_id, k.entry_date, inn ? k.amount : -k.amount, 'financing', inn ? 'Kapital kiritildi' : 'Kapital qaytarildi');
   });
-  mine(m.dividends).forEach(d => add(d.account_id, d.payment_date, -d.amount, 'financing', 'Dividend'));
-  mine(m.investments_received).forEach(i => add(i.account_id, i.received_date, i.amount, 'investing', 'Jalb qilingan investitsiya'));
+  mine(m.dividends).forEach(d => add(d.account_id, d.payment_date, -d.amount, 'financing', 'Dividend', d.recipient));
+  mine(m.investments_received).forEach(i => add(i.account_id, i.received_date, i.amount, 'financing', 'Jalb qilingan investitsiya', i.investor_name));
   state.assets.filter(a => a.firmId === activeFirmId).forEach(a => {
-    add(a.accountId, a.purchaseDate, -a.purchaseValue, 'investing', 'Asosiy vosita xaridi');
-    if (a.disposalDate && a.disposalAmount) add(a.accountId, a.disposalDate, a.disposalAmount, 'investing', 'Asosiy vosita sotuvi');
+    add(a.accountId, a.purchaseDate, -a.purchaseValue, 'investing', 'Asosiy vosita xaridi', a.name);
+    if (a.disposalDate && a.disposalAmount) add(a.accountId, a.disposalDate, a.disposalAmount, 'investing', 'Asosiy vosita sotuvi', a.name);
   });
   return out;
 }
@@ -44,7 +45,8 @@ function otherMovements() {
 function cashItems() {
   const pays = firmPayments().map(p => {
     const cat = paymentCategory(p);
-    return cat ? { accountId: p.accountId, date: p.paymentDate, amount: paymentSigned(p), cfActivity: cat.cfActivity, category: cat.name } : null;
+    return cat ? { accountId: p.accountId, date: p.paymentDate, amount: paymentSigned(p), cfActivity: cat.cfActivity, category: cat.name,
+      section: cat.pnlSection, operationId: p.operationId, detail: p.note || '' } : null;
   }).filter(Boolean);
   return pays.concat(otherMovements());
 }

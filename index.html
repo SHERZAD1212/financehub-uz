@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 </head>
 <body>
 
@@ -385,13 +385,16 @@
       <section class="view" id="view-cashflow">
         <div class="section-toolbar">
           <div class="toolbar-left">
-            <div class="range-field"><label>Davr:</label><input type="month" id="cfMonthFrom" onchange="renderCashflow()"></div>
-            <span class="range-sep">—</span>
-            <div class="range-field"><input type="month" id="cfMonthTo" onchange="renderCashflow()"></div>
-            <div class="range-field"><label>Taqqoslash:</label><select id="cfCompare" onchange="renderCashflow()"><option value="year">O'tgan yilning shu davri</option><option value="prev">Oldingi davr</option></select></div>
+            <div class="range-field"><label>Ko'rinish:</label><select id="cfView" onchange="setCashflowView(this.value)"><option value="months">Oyma-oy</option><option value="days">Kunma-kun</option><option value="total">Davr jami</option></select></div>
+            <div class="range-field" data-cf="months total"><label>Davr:</label><input type="month" id="cfMonthFrom" onchange="renderCashflow()"></div>
+            <span class="range-sep" data-cf="months total">—</span>
+            <div class="range-field" data-cf="months total"><input type="month" id="cfMonthTo" onchange="renderCashflow()"></div>
+            <div class="range-field" data-cf="total"><label>Taqqoslash:</label><select id="cfCompare" onchange="renderCashflow()"><option value="year">O'tgan yilning shu davri</option><option value="prev">Oldingi davr</option></select></div>
+            <div class="range-field" data-cf="days" hidden><button class="btn btn-secondary" onclick="shiftCashflowDay(-1)" aria-label="Oldingi oy">‹</button><input type="month" id="cfDayMonth" aria-label="Oy" onchange="renderCashflow()"><button class="btn btn-secondary" onclick="shiftCashflowDay(1)" aria-label="Keyingi oy">›</button></div>
+            <label class="cf-check" data-cf="days months"><input type="checkbox" id="cfAllDays" onchange="renderCashflow()"> Bo'sh ustunlar ham</label>
           </div>
           <div class="toolbar-right">
-            <button class="btn btn-secondary" onclick="resetCashflowRange()">Barcha davr</button>
+            <button class="btn btn-secondary" data-cf="months total" onclick="resetCashflowRange()">Barcha davr</button>
             <button class="btn btn-secondary" onclick="exportCashflowCSV()">CSV</button>
             <button class="btn btn-secondary" onclick="printCashflow()">Chop etish / PDF</button>
           </div>
@@ -399,7 +402,7 @@
         <div class="source-hint">💵 Manba: <b>Kassa</b> — haqiqatda kelib-ketgan pul (to'lovlar, qarz, kredit, kapital, asosiy vosita). Muddati kelmagan operatsiyalar bu yerga tushmaydi.</div>
         <div class="stats-grid" id="cashflowCards"></div>
         <div class="chart-card" style="margin-bottom:20px;">
-          <div class="chart-card-header"><h3>Pul oqimi — oylik</h3></div>
+          <div class="chart-card-header"><h3 id="cfChartTitle">Pul oqimi</h3></div>
           <div class="chart-wrap"><canvas id="cashflowDetailChart"></canvas></div>
         </div>
         <div id="cashflowWrap"></div>
@@ -553,7 +556,7 @@
 
 <div id="printArea" style="display:none;"></div>
 
-<script src="kapital.js?v=17"></script>
+<script src="kapital.js?v=18"></script>
 <script src="davr.js?v=19"></script>
 <script src="tarix.js?v=21"></script>
 <script src="balans_batafsil.js?v=21"></script>
@@ -562,7 +565,8 @@
 <script src="ishhaqi.js?v=3"></script>
 <script src="shartnoma.js?v=1"></script>
 <script src="blank.js?v=1"></script>
-<script src="hisobotlar.js?v=40"></script>
+<script src="hisobotlar.js?v=41"></script>
+<script src="cashflow.js?v=1"></script>
 <script src="boshqaruv.js?v=25"></script>
 <script src="kassa.js?v=25"></script>
 <script src="app.js?v=27"></script>
