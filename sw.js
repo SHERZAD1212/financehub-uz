@@ -1,7 +1,7 @@
 // FinanceHub UZ — Service Worker v8
 // O'z fayllarimizni HAR DOIM tarmoqdan yangi oladi (eski keshni ushlab qolmaydi).
 // Faqat internet yo'q bo'lganda keshdan beradi (offline uchun).
-const CACHE_NAME = 'financehub-v13';
+const CACHE_NAME = 'financehub-v14';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './kapital.js', './davr.js', './tarix.js', './balans.js', './kassa.js', './boshqaruv.js', './hisobotlar.js', './cashflow.js', './balans_batafsil.js', './buyruqlar.js', './ishhaqi.js', './shartnoma.js', './blank.js', './manifest.json'];
 
 self.addEventListener('install', e => {

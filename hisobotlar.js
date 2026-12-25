@@ -233,15 +233,21 @@ function plSteps(x) {
 }
 
 // Hujjat: nima olindi/sotildi, kimdan, qachon, qanday to'langan
-function plDocs(ops, expense) {
-  return ops.slice().sort((a, b) => b.accrualDate.localeCompare(a.accrualDate)).map(o => {
-    const pays = state.payments.filter(p => p.operationId === o.id).sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
+function plDocs(ops, expense, limit) {
+  const byOp = memo('paymentsByOp', () => {
+    const map = new Map();
+    firmPayments().forEach(p => { map.has(p.operationId) ? map.get(p.operationId).push(p) : map.set(p.operationId, [p]); });
+    return map;
+  });
+  const sorted = ops.slice().sort((a, b) => b.accrualDate.localeCompare(a.accrualDate));
+  return sorted.slice(0, limit).map(o => {
+    const pays = (byOp.get(o.id) || []).slice().sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
     const rest = Math.max(0, o.amount - pays.reduce((s, p) => s + p.amount, 0));
     const who = contragentName(o.contragentId);
     const payroll = isPayrollOp(o.id);
     const meta = [formatDate(o.accrualDate), payroll ? 'Ish haqi bo\'limidan' : who ? (expense ? 'Kimdan: ' : 'Kimga: ') + who : 'Kontragent ko\'rsatilmagan', o.number ? '№ ' + o.number : ''];
     const paid = pays.map(p => {
-      const acc = state.accounts.find(x => x.id === p.accountId);
+      const acc = accById(p.accountId);
       return `<span>${formatDate(p.paymentDate)} · ${escHtml(acc ? acc.name : p.paymentMethod)} · ${fmt(p.amount)}${p.note ? ' · ' + escHtml(p.note) : ''}</span>`;
     }).join('');
     const state_ = !rest ? '<em class="pd-tag ok">To\'langan</em>'
@@ -260,7 +266,26 @@ function plDocs(ops, expense) {
 
 // Ochilgan bo'limlar qayta chizilganda ham ochiq qoladi
 const plOpen = new Set();
-function plToggle(el) { el.open ? plOpen.add(el.dataset.k) : plOpen.delete(el.dataset.k); }
+function plToggle(el) {
+  el.open ? plOpen.add(el.dataset.k) : plOpen.delete(el.dataset.k);
+  if (el.open) plFill(el);
+}
+// Hujjatlar faqat bo'lim ochilganda va bo'lib-bo'lib chiziladi: minglab yozuvda sahifa sekinlashmasin
+const PL_DOCS_STEP = 100;
+function plDocsHtml(key, limit) {
+  const [section, ...rest] = key.split(':'), name = rest.join(':');
+  const docs = plShown.p.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; });
+  return plDocs(docs, section !== 'revenue', limit) + (docs.length > limit
+    ? `<div style="padding:10px 0;text-align:center"><button type="button" class="btn btn-secondary" onclick="plMore(this, ${limit + PL_DOCS_STEP})">Yana ko'rsatish (qoldi: ${docs.length - limit} ta)</button></div>` : '');
+}
+function plFill(el) {
+  const box = el.querySelector(':scope > .pl-docs');
+  if (box && !box.dataset.ready) { box.dataset.ready = '1'; box.innerHTML = plDocsHtml(el.dataset.k, PL_DOCS_STEP); }
+}
+function plMore(btn, limit) {
+  const box = btn.closest('.pl-docs');
+  box.innerHTML = plDocsHtml(box.closest('details').dataset.k, limit);
+}
 function plOpenAll(btn) {
   const all = [...btn.closest('.wf').querySelectorAll('details')];
   const open = all.some(d => !d.open);
@@ -272,10 +297,10 @@ const plAttrs = key => `data-k="${escHtml(key)}" ontoggle="plToggle(this)"${plOp
 // Bo'lim ichidagi moddalar; har biri ochilsa hujjatlari chiqadi
 function plGroup(x, section, expense) {
   return Object.entries(x.lines[section] || {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([name, value]) => {
-    const docs = x.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; });
+    const count = x.ops.filter(o => { const c = catById(o.categoryId); return c && c.pnlSection === section && c.name === name; }).length;
     const sum = `<span class="wf-sum">${balanceNumber(expense ? -value : value)}</span>`;
-    if (!docs.length) return `<div class="wf-cat"><span>${escHtml(name)}<small>avtomatik hisoblangan</small></span>${sum}</div>`;
-    return `<details ${plAttrs(section + ':' + name)}><summary class="wf-cat"><span>▸ ${escHtml(name)}<small>${docs.length} ta yozuv</small></span>${sum}</summary>${plDocs(docs, expense)}</details>`;
+    if (!count) return `<div class="wf-cat"><span>${escHtml(name)}<small>avtomatik hisoblangan</small></span>${sum}</div>`;
+    return `<details ${plAttrs(section + ':' + name)}><summary class="wf-cat"><span>▸ ${escHtml(name)}<small>${count} ta yozuv</small></span>${sum}</summary><div class="pl-docs"></div></details>`;
   }).join('');
 }
 
@@ -467,6 +492,7 @@ function renderPL() {
         ${clients.length > 1 && clientTotal > 0 && clients[0][1] / clientTotal > 0.5 ? '<div class="db-note">⚠️ Daromadning yarmidan ko\'pi bitta manbadan.</div>' : ''}
       </div>`}
     </div>`);
+  wrap.querySelectorAll('details[open]').forEach(plFill);
   if (template === 'budget') return;
   if (template === 'simple') drawBridge(m.p);
 }

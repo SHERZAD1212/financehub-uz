@@ -125,7 +125,7 @@ function fmt(n) {
 }
 
 function fmtSign(n) {
-  const abs = fmt(n);
+  const abs = fmt(Math.abs(n));   // fmt manfiy songa o'zi minus qo'yadi, ikkitasi chiqmasin
   if (n > 0) return `<span class="amount-positive">+${abs}</span>`;
   if (n < 0) return `<span class="amount-negative">−${abs}</span>`;
   return `<span class="amount-neutral">${abs}</span>`;
@@ -411,6 +411,37 @@ const mapAsset = r => ({
 });
 const mapBudget = r => ({ id: r.id, firmId: r.firm_id, month: r.month, category: r.category, limit: Number(r.amount) || 0 });
 
+// Jadvalni oxirigacha yuklaydi. Baza bir so'rovga cheklangan qator beradi (odatda 1000 ta),
+// shuning uchun umumiy soni so'raladi va qolgani bo'lib olinadi. Hammasi kelmasa — xato, jim kesilmaydi.
+const TABLE_KEYS = { hr_settings: 'firm_id' };
+async function fetchAll(table) {
+  const key = TABLE_KEYS[table] || 'id', PAGE = 1000;
+  const page = from => sb.from(table).select('*', { count: 'exact' }).order(key).range(from, from + PAGE - 1);
+  for (let attempt = 0; ; attempt++) {
+    const first = await page(0);
+    if (first.error) return first;
+    const total = first.count == null ? first.data.length : first.count;
+    const step = first.data.length;
+    let rows = first.data;
+    if (step && step < total) {
+      const starts = [];
+      for (let from = step; from < total; from += step) starts.push(from);
+      for (let i = 0; i < starts.length; i += 6) {            // bir vaqtda 6 tadan ko'p so'rov yuborilmaydi
+        const parts = await Promise.all(starts.slice(i, i + 6).map(page));
+        const bad = parts.find(p => p.error);
+        if (bad) return bad;
+        parts.forEach(p => { rows = rows.concat(p.data); });
+      }
+    }
+    // Sahifalar bir-birini ustidan tushsa (yuklash paytida yozuv qo'shilsa) takror qator olib tashlanadi
+    const unique = [...new Map(rows.map(r => [r[key], r])).values()];
+    if (unique.length >= total) {
+      return { data: unique.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))), error: null };
+    }
+    if (attempt >= 2) return { data: null, error: { message: `Ma'lumot to'liq yuklanmadi (${table}: ${unique.length} / ${total}). Sahifani yangilang.` } };
+  }
+}
+
 async function loadState() {
   const { data: { user } } = await sb.auth.getUser();
   currentUser = user;
@@ -420,22 +451,22 @@ async function loadState() {
   firmMemberships = members || [];
 
   const [firmsR, catR, accR, opR, payR, trR, contR, faR, budR, repR] = await Promise.all([
-    sb.from('firms').select('*'),
-    sb.from('categories').select('*'),
-    sb.from('cash_accounts').select('*'),
-    sb.from('financial_operations').select('*'),
-    sb.from('payments').select('*'),
-    sb.from('account_transfers').select('*'),
-    sb.from('contragents').select('*'),
-    sb.from('fixed_assets').select('*'),
-    sb.from('budgets').select('*'),
-    sb.from('reports').select('*')
+    fetchAll('firms'),
+    fetchAll('categories'),
+    fetchAll('cash_accounts'),
+    fetchAll('financial_operations'),
+    fetchAll('payments'),
+    fetchAll('account_transfers'),
+    fetchAll('contragents'),
+    fetchAll('fixed_assets'),
+    fetchAll('budgets'),
+    fetchAll('reports')
   ]);
-  const moneyR = await Promise.all(MONEY_TABLES.map(t => sb.from(t).select('*')));
+  const moneyR = await Promise.all(MONEY_TABLES.map(t => fetchAll(t)));
 
-  const lockR = await sb.from('period_locks').select('*');
-  const hrR = await Promise.all(Object.values(HR_TABLES).map(t => sb.from(t).select('*')));
-  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, lockR, ...moneyR, ...hrR].find(r => r.error);
+  const lockR = await fetchAll('period_locks');
+  const hrR = await Promise.all(Object.values(HR_TABLES).map(t => fetchAll(t)));
+  const firstErr = [firmsR, catR, accR, opR, payR, trR, contR, faR, budR, repR, lockR, ...moneyR, ...hrR].find(r => r.error);
   if (firstErr) throw new Error(firstErr.error.message);
 
   state = {
@@ -465,10 +496,27 @@ async function refreshAndRender() {
 }
 
 // ── Lookups & firm-scoped selectors ──
-function catById(id) { return state.categories.find(c => c.id === id) || null; }
-function accById(id) { return state.accounts.find(a => a.id === id) || null; }
-function opById(id) { return state.operations.find(o => o.id === id) || null; }
-function contragentName(id) { const c = state.contragents.find(x => x.id === id); return c ? c.name : ''; }
+// ID bo'yicha tez qidiruv: ro'yxat bir marta indekslanadi, ro'yxat almashsa yoki uzunligi o'zgarsa qaytadan
+const idIndex = new WeakMap();
+function byId(list, id) {
+  let x = idIndex.get(list);
+  if (!x || x.size !== list.length) {
+    x = { size: list.length, map: new Map(list.map(r => [r.id, r])) };
+    idIndex.set(list, x);
+  }
+  return x.map.get(id) || null;
+}
+// Og'ir hisobni eslab qoladi. Ma'lumot qayta yuklansa yoki firma almashsa tozalanadi; har safar nusxa beriladi.
+let memoStore = { state: null, firm: null, values: {} };
+function memo(name, make) {
+  if (memoStore.state !== state || memoStore.firm !== activeFirmId) memoStore = { state, firm: activeFirmId, values: {} };
+  return memoStore.values[name] || (memoStore.values[name] = make());
+}
+function memoList(name, make) { return memo(name, make).slice(); }
+function catById(id) { return byId(state.categories, id); }
+function accById(id) { return byId(state.accounts, id); }
+function opById(id) { return byId(state.operations, id); }
+function contragentName(id) { const c = byId(state.contragents, id); return c ? c.name : ''; }
 
 function firmCategories(includeArchived) {
   return state.categories
@@ -480,10 +528,12 @@ function firmAccounts(includeInactive) {
     .filter(a => a.firmId === activeFirmId && (includeInactive || a.isActive))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
-function firmOperations() { return state.operations.filter(o => o.firmId === activeFirmId); }
+function firmOperations() { return memoList('operations', () => state.operations.filter(o => o.firmId === activeFirmId)); }
 function firmPayments() {
-  const ids = new Set(firmOperations().map(o => o.id));
-  return state.payments.filter(p => ids.has(p.operationId));
+  return memoList('payments', () => {
+    const ids = new Set(firmOperations().map(o => o.id));
+    return state.payments.filter(p => ids.has(p.operationId));
+  });
 }
 function firmTransfers() { return state.transfers.filter(t => t.firmId === activeFirmId); }
 function firmContragents() { return state.contragents.filter(c => c.firmId === activeFirmId); }
@@ -881,6 +931,11 @@ async function deleteAccount(id) {
 const STATUS_LABEL = { unpaid: 'To\'lanmagan', partial: 'Qisman', paid: 'To\'langan' };
 const STATUS_CLASS = { unpaid: 'warning', partial: 'info', paid: 'success' };
 
+// Ro'yxat bo'lib-bo'lib chiziladi. Qidiruv va filtr hamma yozuv bo'yicha ishlaydi.
+const OP_STEP = 200;
+let opShown = { key: '', limit: OP_STEP };
+function moreOperations() { opShown.limit += OP_STEP; renderOperatsiyalar(); }
+
 function renderOperatsiyalar() {
   const q = (document.getElementById('opSearch')?.value || '').toLowerCase();
   const statusF = document.getElementById('opStatusFilter')?.value || '';
@@ -897,6 +952,11 @@ function renderOperatsiyalar() {
     contragentName(o.contragentId).toLowerCase().includes(q));
 
   list.sort((a, b) => (b.accrualDate || '').localeCompare(a.accrualDate || ''));
+
+  const key = [activeFirmId, q, statusF, typeF].join('|');
+  if (opShown.key !== key) opShown = { key, limit: OP_STEP };
+  const total = list.length;
+  list = list.slice(0, opShown.limit);
 
   const wrap = document.getElementById('operatsiyalarWrap');
   if (!list.length) {
@@ -931,7 +991,7 @@ function renderOperatsiyalar() {
           </div></td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>`;
+    </table></div>${total > list.length ? `<div style="margin-top:12px;text-align:center"><button class="btn btn-secondary" onclick="moreOperations()">Yana ko'rsatish (${total} tadan ${list.length} tasi chiqdi)</button></div>` : ''}`;
 }
 
 function categoryOptions(selectedId, typeFilter) {
@@ -1393,10 +1453,24 @@ function computeCashflow(from, to) {
 // SOLIQLAR
 // ══════════════════════════════════════════
 
+// Tasdiqlangan oyliklardan chiqqan soliqlar, turi bo'yicha
+function payrollTaxTotals() {
+  const names = { social_tax: 'Ijtimoiy soliq', income_tax: "Daromad solig'i (xodimlardan ushlangan)", pension: 'Shaxsiy pensiya hisobi (INPS)' };
+  const sums = {};
+  state.hr.taxOps.filter(t => t.firm_id === activeFirmId).forEach(t => {
+    const op = opById(t.operation_id);
+    if (!op) return;
+    const s = sums[t.kind] = sums[t.kind] || { accrued: 0, paid: 0 };
+    s.accrued += op.amount; s.paid += op.paidAmount;
+  });
+  return Object.keys(names).filter(k => sums[k]).map(k => ({ name: names[k], hint: 'oylik hisobidan', ...sums[k] }));
+}
+
 function renderSoliqlar() {
   const taxCats = firmCategories().filter(c => c.pnlSection === 'tax');
   const wrap = document.getElementById('soliqlarWrap');
-  if (!taxCats.length) {
+  const payroll = payrollTaxTotals();
+  if (!taxCats.length && !payroll.length) {
     wrap.innerHTML = emptyState('🧾', 'Soliq kategoriyasi yo\'q',
       'Sozlamalar → Kategoriyalar bo\'limida P/L bo\'limi "Soliqlar" bo\'lgan tur qo\'shing');
     return;
@@ -1406,8 +1480,14 @@ function renderSoliqlar() {
     const list = ops.filter(o => o.categoryId === c.id);
     const accrued = list.reduce((s, o) => s + o.amount, 0);
     const paid = list.reduce((s, o) => s + o.paidAmount, 0);
-    return { c, accrued, paid, remain: accrued - paid };
+    return { name: c.name, accrued, paid };
   });
+  // Oylikdan chiqqan soliqlar bo'lim xarajati ichida turadi, shu yerda soliq turi bo'yicha qo'shiladi
+  payroll.forEach(p => {
+    const same = rows.find(r => r.name.trim().toLowerCase() === p.name.toLowerCase());
+    if (same) { same.accrued += p.accrued; same.paid += p.paid; same.hint = p.hint; } else rows.push(p);
+  });
+  rows.forEach(r => { r.remain = r.accrued - r.paid; });
   const totalRemain = rows.reduce((s, r) => s + r.remain, 0);
 
   wrap.innerHTML = `
@@ -1425,13 +1505,13 @@ function renderSoliqlar() {
       <thead><tr><th>Soliq turi</th><th style="text-align:right">Hisoblangan</th>
         <th style="text-align:right">To'langan</th><th style="text-align:right">Qoldiq</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
-        <td><strong>${escHtml(r.c.name)}</strong></td>
+        <td><strong>${escHtml(r.name)}</strong>${r.hint ? `<div style="font-size:11.5px;color:var(--text-muted)">${r.hint}</div>` : ''}</td>
         <td style="text-align:right">${fmt(r.accrued)}</td>
         <td style="text-align:right;color:var(--success-light)">${fmt(r.paid)}</td>
         <td style="text-align:right;font-weight:600;${r.remain > 0 ? 'color:var(--danger-light)' : ''}">${fmt(r.remain)}</td>
       </tr>`).join('')}</tbody></table></div>
     <div style="margin-top:12px;padding:12px 16px;background:var(--warning-bg);border-radius:var(--radius-md);font-size:12.5px;color:var(--warning-light)">
-      ⚠️ Bu yerdagi summalar siz kiritgan operatsiyalarga asoslanadi. Rasmiy hisob-kitob uchun buxgalter maslahati tavsiya etiladi.
+      ⚠️ Bu yerdagi summalar siz kiritgan operatsiyalarga asoslanadi.${payroll.length ? " Oylikdan chiqqan soliqlar P&L da ish haqi xarajati, balansda kreditorlik qarzi ichida turadi." : ''} Rasmiy hisob-kitob uchun buxgalter maslahati tavsiya etiladi.
     </div>`;
 }
 
@@ -1911,19 +1991,20 @@ function renderByudjet() {
   wrap.innerHTML = `<div class="budget-section">${budgets.map(b => {
     const cat = firmCategories(true).find(c => c.name === b.category);
     const spent = ops.filter(o => cat && o.categoryId === cat.id).reduce((s, o) => s + o.amount, 0);
-    const pct = b.limit > 0 ? Math.min((spent / b.limit) * 100, 150) : 0;
-    const cls = pct >= 100 ? 'over' : pct >= 75 ? 'warn' : 'ok';
+    const pct = b.limit > 0 ? (spent / b.limit) * 100 : 0;
+    const over = spent - b.limit >= 1;          // rosa 100% — oshgani emas
+    const cls = over ? 'over' : pct >= 75 ? 'warn' : 'ok';
     return `<div class="budget-item">
       <div class="budget-item-header">
         <div class="budget-item-name">📌 ${escHtml(b.category)}</div>
         <div style="display:flex;gap:10px;align-items:center">
           <span class="budget-item-amounts">${fmt(spent)} / ${fmt(b.limit)}</span>
-          <span class="badge ${pct >= 100 ? 'danger' : pct >= 75 ? 'warning' : 'success'}">${Math.round(pct)}%</span>
+          <span class="badge ${over ? 'danger' : pct >= 75 ? 'warning' : 'success'}">${Math.round(pct)}%</span>
           <button class="btn btn-sm btn-danger buxgalter-only" onclick="deleteBudget('${b.id}')">🗑</button>
         </div>
       </div>
       <div class="progress-bar"><div class="progress-fill ${cls}" style="width:${Math.min(pct, 100)}%"></div></div>
-      ${pct >= 100 ? `<div style="color:var(--danger-light);font-size:12px;margin-top:6px">⚠️ Byudjet oshdi: ${fmt(spent - b.limit)} ortiqcha</div>` : ''}
+      ${over ? `<div style="color:var(--danger-light);font-size:12px;margin-top:6px">⚠️ Byudjet oshdi: ${fmt(spent - b.limit)} ortiqcha</div>` : ''}
     </div>`;
   }).join('')}</div>`;
 }
@@ -2203,6 +2284,7 @@ function renderNotifications() {
 
 function renderAll() {
   if (!state) return;
+  memoStore.state = null;
   applyRolePermissions();
   renderFirmSelect();
   renderNotifications();

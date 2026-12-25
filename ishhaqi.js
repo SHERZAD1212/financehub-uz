@@ -19,7 +19,7 @@ const departmentName = id => (state.hr.departments.find(d => d.id === id) || {})
 
 // Oylik hisobidan kelgan operatsiyami (P&L da tahrirlash tugmasi chiqmaydi)
 function isPayrollOp(id) {
-  return !!state.hr && (state.hr.items.some(i => i.operation_id === id) || state.hr.taxOps.some(t => t.operation_id === id));
+  return !!state.hr && memo('payrollOps', () => new Set([...state.hr.items, ...state.hr.taxOps].map(x => x.operation_id))).has(id);
 }
 
 // ── Kunlar ──

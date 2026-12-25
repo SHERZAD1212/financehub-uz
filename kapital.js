@@ -43,12 +43,14 @@ function otherMovements() {
 
 // Barcha pul harakati: to'lovlar + yuqoridagilar
 function cashItems() {
-  const pays = firmPayments().map(p => {
-    const cat = paymentCategory(p);
-    return cat ? { accountId: p.accountId, date: p.paymentDate, amount: paymentSigned(p), cfActivity: cat.cfActivity, category: cat.name,
-      section: cat.pnlSection, operationId: p.operationId, detail: p.note || '' } : null;
-  }).filter(Boolean);
-  return pays.concat(otherMovements());
+  return memoList('cashItems', () => {
+    const pays = firmPayments().map(p => {
+      const cat = paymentCategory(p);
+      return cat ? { accountId: p.accountId, date: p.paymentDate, amount: paymentSigned(p), cfActivity: cat.cfActivity, category: cat.name,
+        section: cat.pnlSection, operationId: p.operationId, detail: p.note || '' } : null;
+    }).filter(Boolean);
+    return pays.concat(otherMovements());
+  });
 }
 
 // ── Amortizatsiya (balans funksiyasi bilan bir xil hisob) ──
